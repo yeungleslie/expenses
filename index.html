@@ -48,16 +48,18 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0;mi
 .total h2{font-size:15px;margin:0;color:var(--mute);font-weight:500}
 .total .big{font-size:36px;font-weight:600;line-height:1.15;margin:4px 0 6px;font-variant-numeric:tabular-nums}
 .total .big small{font-size:16px;color:var(--mute);font-weight:500}
-.total .sub{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:14px;color:var(--mute)}
-.total .sub b{color:var(--ink);font-weight:600}
+.total .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.total .head span{font-size:13px;color:var(--mute)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.tiles div{background:var(--bg);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.tiles small{font-size:13px;color:var(--mute)}
+.tiles b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tiles b i{font-style:normal;font-size:12px;color:var(--mute);font-weight:500;margin-right:3px}
 .total .note{margin:6px 0 0}
 .total .note:empty{display:none}
 .recent h2{font-size:15px;margin:0 0 6px}
-.trend h2{font-size:15px;margin:0}
-.trendHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
-.avg{text-align:right;display:flex;flex-direction:column;line-height:1.25;flex:none}
-.avg small{font-size:13px;color:var(--mute)}
-.avg b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.trend h2{font-size:15px;margin:0 0 8px}
+
 .chart{position:relative}
 #trend{display:block;width:100%;height:220px;touch-action:pan-y}
 #trend .grid{stroke:var(--line);stroke-width:1}
@@ -153,6 +155,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
       <label for="desc">Description</label>
       <input id="desc" list="descList" placeholder="e.g. Bus + MTR, Lunch" required>
       <datalist id="descList"></datalist>
+      <p class="note" id="descHint" aria-live="polite" style="margin:4px 0 0"></p>
       <div class="chips" id="quick"></div>
     </section>
 
@@ -179,9 +182,14 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
     </section>
 
     <section class="card total">
-      <h2 id="totalTitle">Spent this month</h2>
-      <div class="big"><small>HKD</small> <span id="totalAmt">—</span></div>
-      <div class="sub"><span id="totalToday"></span><span id="totalCount"></span></div>
+      <div class="head"><h2 id="totalTitle">This month</h2><span id="totalCount"></span></div>
+      <div class="big"><span id="totalAmt">—</span></div>
+      <div class="tiles">
+        <div><small>Today</small><b id="tToday">—</b></div>
+        <div><small>Yesterday</small><b id="tYest">—</b></div>
+        <div><small id="ytdLabel">Year to date</small><b id="tYtd">—</b></div>
+        <div><small id="avgLabel">Monthly average</small><b id="tAvg">—</b></div>
+      </div>
       <p class="note pend" id="totalPend"></p>
     </section>
 
@@ -192,10 +200,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
     </section>
 
     <section class="card trend">
-      <div class="trendHead">
-        <h2>Monthly spending</h2>
-        <div class="avg"><small>Monthly average</small><b id="avgAmt">—</b><small id="avgNote"></small></div>
-      </div>
+      <h2>Monthly spending (HKD)</h2>
       <div class="chart"><svg id="trend" role="img" aria-label="Line chart of total spending in HKD by month"></svg><div class="tip hidden" id="tip"></div></div>
       <p class="note" id="trendNote">Loading…</p>
       <details><summary>Show as table</summary><table id="trendTable"></table></details>
@@ -325,28 +330,103 @@ function fillLists({types, curr}){
   $('currency').value = curr.includes(keepC) ? keepC : (curr.includes('HKD') ? 'HKD' : curr[0]);
 }
 
-// learn description -> type/sub-type and type -> sub-types from this month and last month
-let learned = store.get('learned', {desc:{}, sub:{}});
+// ---------- learning: Description -> Type / Sub-Type ----------
+// Each month's entries are kept separately (re-reading a month never double-counts) and then combined:
+// the Type / Sub-Type you pick most often for a description wins; newer months count a little more.
+const STOP = new Set(['with','and','for','the','at','of','to','in','on','an','from','by','my','fee','x']);
+const norm = s => String(s).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
+const isHan = w => /\p{Script=Han}/u.test(w);
+const tokens = s => [...new Set((String(s).normalize('NFKC').toLowerCase().match(/[a-z0-9]+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu) || [])
+  .filter(w => !STOP.has(w) && (w.length>=2 || isHan(w))).map(w => /^[a-z]{3,}(ch|sh|x)es$/.test(w) ? w.slice(0,-2) : /^[a-z]{4,}s$/.test(w) && !/ss$/.test(w) ? w.slice(0,-1) : w))];   // drinks -> drink, lunches -> lunch
+let brain = store.get('brain', {sheets:{}});     // sheet -> {t, rows:[[desc, type, sub, remark], ...]}
+let idx = null;                                  // combined index, rebuilt when brain changes
+
+function learnRows(sheet, rows){
+  brain.sheets[sheet] = {t: Date.now(), rows: rows.filter(v => String(v[0]).trim())
+    .map(v => [String(v[9]).trim(), String(v[10]).trim(), String(v[11]).trim(), String(v[13]).trim()]).filter(r => r[0] && r[1])};
+  store.set('brain', brain); idx = null;
+}
+function index(){
+  if(idx) return idx;
+  idx = {desc:{}, sub:{}, rem:{}};
+  const sheets = Object.keys(brain.sheets).sort();
+  sheets.forEach((sh, si) => {
+    const w = 1 + si / Math.max(1, sheets.length);          // newer months weigh up to 2x
+    for(const [d,t,s,r] of brain.sheets[sh].rows){
+      const k = norm(d); if(!k) continue;
+      const e = idx.desc[k] ||= {label:d, n:0, combos:{}, toks:tokens(d)};
+      e.n++; e.label = d; e.combos[t+'|'+s] = (e.combos[t+'|'+s]||0) + w;
+      if(s){ (idx.sub[t] ||= {}); idx.sub[t][s] = (idx.sub[t][s]||0) + 1 }
+      const rk = r && shopKey(r);
+      if(rk && rk.length>=2){ const e2 = idx.rem[rk] ||= {r, combos:{}}; e2.r = r; const c = d+'|'+t+'|'+s; e2.combos[c] = (e2.combos[c]||0) + w }
+    }
+  });
+  return idx;
+}
+const best = combos => Object.entries(combos).sort((a,b) => b[1]-a[1])[0]?.[0];
+
+// Type / Sub-Type for a description: same words first (ignoring capitals, spaces, symbols), then key words
+function predict(desc){
+  const I = index(), k = norm(desc);
+  if(!k) return null;
+  if(I.desc[k]){ const [t,s] = best(I.desc[k].combos).split('|'); return {t, s, exact:true, label:I.desc[k].label} }
+  const q = tokens(desc); if(!q.length) return null;
+  const score = {}, from = {};
+  for(const e of Object.values(I.desc)){
+    if(!e.toks.length) continue;
+    const shared = e.toks.filter(w => q.some(x => x===w || (isHan(w) && w.length>=2 && x.includes(w)) || (x.length>=3 && w.startsWith(x))));
+    const cover = shared.length / e.toks.length;              // share of the known description found in what you typed
+    if(!shared.length || cover < 0.5) continue;
+    const sc = (cover*0.7 + (shared.length/q.length)*0.3) * Math.log2(1 + e.n);
+    const tot = Object.values(e.combos).reduce((a,b) => a+b, 0);
+    for(const [c,n] of Object.entries(e.combos)){
+      score[c] = (score[c]||0) + sc*n/tot;
+      if(!from[c] || sc > from[c].sc) from[c] = {sc, label:e.label};
+    }
+  }
+  const c = best(score);
+  if(!c || score[c] < 0.4) return null;
+  const [t,s] = c.split('|');
+  return {t, s, exact:false, label:from[c].label};
+}
+
+async function sheetNames(){
+  let names = store.get('sheetNames', null);
+  if(!names || Date.now() - (names.t||0) > 6*36e5){
+    const r = await g(`${W()}/worksheets?$select=name`);
+    names = {t: Date.now(), list: r.value.map(w => w.name)};
+    store.set('sheetNames', names);
+  }
+  return names.list;
+}
+// read the last 12 monthly sheets once a day so the app knows your usual descriptions from the start
+async function learnHistory(){
+  await findWorkbook();
+  const now = sheetFor(todayISO());
+  const months = (await sheetNames()).filter(n => /^\d{4}-\d{2}$/.test(n) && n < now).sort().slice(-12);
+  let changed = false;
+  for(const m of months){
+    if(brain.sheets[m] && Date.now() - brain.sheets[m].t < 864e5) continue;
+    try{ const r = await g(range(m, 'A2:O1500') + '?$select=values'); learnRows(m, r.values); changed = true }catch{}
+  }
+  if(changed){ fillDescList(); fillSubs() }
+}
+
 async function learn(sheet){
   try{
     const {last} = await lastRow(sheet);
     if(last < 2) return [];
     const r = await g(range(sheet, `A2:O${last}`) + '?$select=values');
-    r.values.forEach(v => {
-      const d=String(v[9]).trim(), t=String(v[10]).trim(), s=String(v[11]).trim(), r=String(v[13]).trim();
-      if(d && t) learned.desc[d] = {t, s};
-      if(r && d && t){ const k=shopKey(r); if(k.length>=2) (learned.rem ||= {})[k] = {r, d, t, s} }
-      if(t && s){ (learned.sub[t] ||= {}); learned.sub[t][s] = (learned.sub[t][s]||0)+1 }
-    });
-    store.set('learned', learned);
+    learnRows(sheet, r.values);
     return r.values;
   }catch{ return [] }
 }
 function fillDescList(){
-  $('descList').innerHTML = Object.keys(learned.desc).slice(0,300).map(d=>`<option value="${esc(d)}">`).join('');
+  const list = Object.values(index().desc).sort((a,b) => b.n-a.n).slice(0,400);
+  $('descList').innerHTML = list.map(e => `<option value="${esc(e.label)}">`).join('');
 }
 function fillSubs(){
-  const t = $('type').value, subs = Object.entries(learned.sub[t]||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  const t = $('type').value, subs = Object.entries(index().sub[t]||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
   $('subList').innerHTML = subs.map(s=>`<option value="${esc(s)}">`).join('');
   $('subChips').innerHTML = subs.slice(0,6).map(s=>`<button type="button" class="chip${s===$('subtype').value?' on':''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
 }
@@ -369,19 +449,37 @@ function showRecent(rows, sheet){
 
 // month total = sum of column G "Amount (HKD)" on that month's sheet
 const money = n => n.toLocaleString('en-HK', {minimumFractionDigits:2, maximumFractionDigits:2});
+const usd = n => '$' + money(n);
+const numG = v => { const n = typeof v==='number' ? v : parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0 };
+const rowsBySheet = {};                                    // rows last read for each month sheet
 function showTotal(rows, sheet){
+  rowsBySheet[sheet] = rows;
   const [y,m] = sheet.split('-').map(Number);
   const label = new Date(y, m-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
-  const num = v => { const n = typeof v==='number' ? v : parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0 };
-  const total = rows.reduce((s,v) => s + num(v[6]), 0);
-  const todaySerial = serial(todayISO());
-  const today = rows.filter(v => Number(v[7])===todaySerial).reduce((s,v) => s + num(v[6]), 0);
-  $('totalTitle').textContent = `Spent in ${label}`;
-  $('totalAmt').textContent = money(total);
-  $('totalToday').innerHTML = sheet===sheetFor(todayISO()) ? `Today <b>HKD ${esc(money(today))}</b>` : '';
+  const total = rows.reduce((s,v) => s + numG(v[6]), 0);
+  $('totalTitle').textContent = `${label} · in HKD`;
+  $('totalAmt').textContent = usd(total);
   $('totalCount').textContent = `${rows.length} entr${rows.length===1?'y':'ies'}`;
+  showDays().catch(() => {});
   const pend = store.get('queue', []).filter(e => sheetFor(e.date)===sheet);
   $('totalPend').textContent = pend.length ? `Not including ${pend.length} expense${pend.length>1?'s':''} waiting to sync.` : '';
+}
+
+// today and yesterday totals (yesterday can be in last month's sheet)
+async function showDays(){
+  const t = todayISO(), d = new Date(t+'T00:00'); d.setDate(d.getDate()-1);
+  const yd = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const dayTotal = async iso => {
+    const sh = sheetFor(iso);
+    if(!rowsBySheet[sh]){
+      try{ const r = await g(range(sh, 'A2:O1500') + '?$select=values'); rowsBySheet[sh] = r.values.filter(v => String(v[0]).trim()) }
+      catch{ rowsBySheet[sh] = [] }
+    }
+    const s = serial(iso);
+    return rowsBySheet[sh].filter(v => Number(v[7])===s).reduce((a,v) => a + numG(v[6]), 0);
+  };
+  $('tToday').textContent = usd(await dayTotal(t));
+  $('tYest').textContent = usd(await dayTotal(yd));
 }
 
 // ---------- monthly trend: total of column G on each YYYY-MM sheet, last 12 months ----------
@@ -391,12 +489,7 @@ const sumG = vals => vals.filter(v => String(v[0]).trim()).reduce((s,v) => {
 
 async function loadTrend(sheet, currentTotal){
   await findWorkbook();
-  let names = store.get('sheetNames', null);
-  if(!names || Date.now() - (names.t||0) > 6*36e5){
-    const r = await g(`${W()}/worksheets?$select=name`);
-    names = {t: Date.now(), list: r.value.map(w => w.name)};
-    store.set('sheetNames', names);
-  }
+  const names = {list: await sheetNames()};
   const now = sheetFor(todayISO()), thisYear = now.slice(0,4);
   const yr = +sheet.slice(0,4), mo = +sheet.slice(5);
   // the 12 months ending with the month being viewed
@@ -436,19 +529,25 @@ async function loadTrend(sheet, currentTotal){
   // average: this calendar year, January up to last month
   const done = Object.keys(totals).filter(m => m.startsWith(thisYear) && m < now).sort();
   avgInfo = {months: done, avg: done.length ? done.reduce((s,m) => s + totals[m], 0) / done.length : null};
-  drawTrend();
+  const ytdMonths = Object.keys(totals).filter(m => m.startsWith(thisYear) && m <= now);
+  ytdInfo = {year: thisYear, v: ytdMonths.length ? ytdMonths.reduce((s,m) => s + totals[m], 0) : null};
+  drawTrend(); showYear();
 }
-let avgInfo = {months: [], avg: null};
+let avgInfo = {months: [], avg: null}, ytdInfo = {year: '', v: null};
+function showYear(){
+  const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
+  const a = avgInfo.months;
+  $('tYtd').textContent = ytdInfo.v==null ? '—' : usd(ytdInfo.v);
+  $('ytdLabel').textContent = ytdInfo.year ? `Year to date · ${ytdInfo.year}` : 'Year to date';
+  $('tAvg').textContent = avgInfo.avg==null ? '—' : usd(avgInfo.avg);
+  $('avgLabel').textContent = a.length ? `Monthly avg · ${a.length>1 ? mmm(a[0])+'–'+mmm(a[a.length-1]) : mmm(a[0])}` : 'Monthly avg';
+}
 
 function drawTrend(){
   const svg = $('trend'), W0 = svg.clientWidth || 320, H = 220, d = trendData;
   const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
   const full = m => new Date(+m.slice(0,4), +m.slice(5)-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
   const k = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(n>=1e4?0:1)+'k' : Math.round(n)+'';
-  // average of this year's complete months (worked out in loadTrend)
-  const done = avgInfo.months, avg = avgInfo.avg;
-  $('avgAmt').textContent = avg==null ? '—' : 'HKD ' + Math.round(avg).toLocaleString('en-HK');
-  $('avgNote').textContent = done.length ? `${mmm(done[0])}–${mmm(done[done.length-1])} ${done[0].slice(0,4)}, ${done.length} month${done.length>1?'s':''}` : 'from next month';
   $('trendTable').innerHTML = d.map(x => `<tr><td>${esc(full(x.m))}</td><td>HKD ${esc(money(x.v))}</td></tr>`).join('');
   $('trendNote').textContent = d.length ? 'Monthly totals from the "Total Expense" row of your yearly sheet; this month is live.' : 'No monthly totals found.';
   if(!d.length){ svg.innerHTML=''; return }
@@ -665,8 +764,9 @@ function parseReceipt(text, currs, today){
 function guessKind(text, p, types){
   const flat = shopKey(text);
   // 1) a shop you've recorded before in Remark
-  const hit = Object.keys(learned.rem||{}).filter(k => k.length>=2 && flat.includes(k)).sort((a,b)=>b.length-a.length)[0];
-  if(hit){ const r = learned.rem[hit]; return {desc:r.d, type:r.t, sub:r.s, remark:r.r} }
+  const rem = index().rem;
+  const hit = Object.keys(rem).filter(k => k.length>=2 && flat.includes(k)).sort((a,b)=>b.length-a.length)[0];
+  if(hit){ const [d,t,s] = best(rem[hit].combos).split('|'); return {desc:d, type:t, sub:s, remark:rem[hit].r} }
   const has = t => types.includes(t);
   // 2) supermarkets
   if(/parknshop|百佳|wellcome|惠康|aeon|永旺|759|759阿信屋|market\s*place|超市|supermarket|coles|woolworths|aldi/i.test(text) && has('Family'))
@@ -758,9 +858,11 @@ let angel = 'N';
 function bind(){
   $('date').value = todayISO();
   $('quick').innerHTML = QUICK.map(q=>`<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
-  $('quick').addEventListener('click', ev => { const b=ev.target.closest('[data-q]'); if(!b) return; $('desc').value=b.dataset.q; applyDesc() });
-  $('desc').addEventListener('change', applyDesc);
-  $('type').addEventListener('change', () => { $('subtype').value=''; fillSubs() });
+  $('quick').addEventListener('click', ev => { const b=ev.target.closest('[data-q]'); if(!b) return; $('desc').value=b.dataset.q; applyDesc(true) });
+  let tmr;
+  $('desc').addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => applyDesc(false), 450) });
+  $('desc').addEventListener('change', () => applyDesc(false));
+  $('type').addEventListener('change', () => { typeByHand = !!$('type').value; $('subtype').value=''; fillSubs() });
   $('subChips').addEventListener('click', ev => { const b=ev.target.closest('[data-s]'); if(!b) return; $('subtype').value=b.dataset.s; fillSubs() });
   $('subtype').addEventListener('input', fillSubs);
   $('angel').addEventListener('click', ev => { const b=ev.target.closest('[data-v]'); if(!b) return; angel=b.dataset.v; [...$('angel').children].forEach(c=>c.classList.toggle('on', c===b)) });
@@ -786,9 +888,17 @@ function bind(){
   });
   $('form').addEventListener('input', ev => ev.target.classList?.remove('auto'));
 }
-function applyDesc(){
-  const m = learned.desc[$('desc').value.trim()];
-  if(m){ $('type').value = m.t; $('subtype').value = m.s; fillSubs() }
+// fill Type / Sub-Type from the description, unless you've already picked a Type yourself
+let typeByHand = false;
+function applyDesc(force){
+  const p = predict($('desc').value);
+  const hint = $('descHint');
+  if(!p){ hint.textContent = ''; return }
+  if(typeByHand && !force) return;
+  if(![...$('type').options].some(o => o.value===p.t)) return;
+  $('type').value = p.t; $('subtype').value = p.s; fillSubs();
+  ['type','subtype'].forEach(i => $(i).classList.add('auto'));
+  hint.textContent = p.exact ? '' : `Type and Sub-Type as for “${p.label}”`;
 }
 async function save(ev){
   ev.preventDefault();
@@ -803,18 +913,23 @@ async function save(ev){
     if(!navigator.onLine) throw new Error('offline');
     const r = await append(e);
     toast(`Added to ${r.sheet}, row ${r.row}`);
-    learned.desc[e.desc] = {t:e.type, s:e.sub};
-    if(e.remark && shopKey(e.remark).length>=2) (learned.rem ||= {})[shopKey(e.remark)] = {r:e.remark, d:e.desc, t:e.type, s:e.sub};
-    store.set('learned', learned);
+    remember(e);
     resetForm(); refresh().catch(()=>{});
   }catch(err){
     if(err.message==='offline' || err instanceof TypeError){
-      const q = store.get('queue', []); q.push(e); store.set('queue', q);
+      const q = store.get('queue', []); q.push(e); store.set('queue', q); remember(e);
       toast('Offline — saved on this phone, will sync later'); resetForm(); refresh().catch(()=>{});
     } else toast(err.message, 6000);
   }finally{ btn.disabled=false; btn.textContent='Add expense' }
 }
+// learn from an expense straight away (the month is re-read from Excel on the next refresh anyway)
+function remember(e){
+  const sh = sheetFor(e.date), b = brain.sheets[sh] ||= {t: 0, rows: []};
+  b.rows.push([e.desc, e.type, e.sub, e.remark]); store.set('brain', brain); idx = null;
+  fillDescList();
+}
 function resetForm(){
+  typeByHand = false; $('descHint').textContent = '';
   ['amount','desc','subtype','remark','unusual'].forEach(i => $(i).value='');
   $('type').value=''; fillSubs();
   document.querySelectorAll('.auto').forEach(e => e.classList.remove('auto'));
@@ -840,6 +955,7 @@ addEventListener('online', () => flush().then(()=>refresh()).catch(()=>{}));
     bind();
     await findWorkbook();
     await loadLists();
+    learnHistory().catch(()=>{});
     await flush().catch(()=>{});
     await refresh();
   }catch(e){ toast(e.message, 6000) }
