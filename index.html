@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Expenses">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Expenses</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0ee,#0f1512);--card:light-dark(#fff,#18211c);--ink:light-dark(#111814,#e8eee9);--mute:light-dark(#5b6660,#93a199);--line:light-dark(#d6dbd7,#2a352f);--green:#14532d;--acc:#ff4f00;--ok:#15803d;--bad:#c2410c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Geist,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+header{background:var(--green);color:#fff;padding:14px 16px 18px}
+header .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{font-size:20px;font-weight:600;margin:0}
+header small{opacity:.8;font-size:13px}
+#sheetTag{display:inline-block;margin-top:6px;background:rgba(255,255,255,.14);border-radius:6px;padding:2px 8px;font-size:13px}
+.ghost{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;min-height:36px}
+main{max-width:560px;margin:0 auto;padding:12px 12px 120px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:46px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.amt{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px}
+#amount{font-size:30px;font-weight:600;padding:8px 12px;min-height:58px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
+.chip.on{background:var(--green);border-color:var(--green);color:#fff}
+.seg{display:flex;gap:6px}
+.seg .chip{flex:1}
+details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0;min-height:36px}
+.save{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
+.save button{display:block;width:100%;max-width:560px;margin:0 auto;background:var(--acc);color:#fff;border:0;border-radius:14px;font-size:18px;font-weight:600;min-height:56px}
+.save button:disabled{opacity:.5}
+.primary{background:var(--green);color:#fff;border:0;border-radius:12px;padding:12px 16px;font-weight:600;min-height:48px;width:100%}
+.recent h2{font-size:15px;margin:0 0 6px}
+.recent ul{list-style:none;margin:0;padding:0}
+.recent li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}
+.recent li:first-child{border-top:0}
+.recent .d{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .m{font-size:13px;color:var(--mute)}
+.recent .a{font-weight:600;text-align:right}
+.pend{color:var(--bad)}
+#toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:9;max-width:92vw;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+.note{font-size:13px;color:var(--mute)}
+code{overflow-wrap:anywhere;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="row">
+    <div><h1>Expenses</h1><small id="who">Not signed in</small></div>
+    <button class="ghost hidden" id="btnOut" type="button">Sign out</button>
+  </div>
+  <span id="sheetTag">Sheet —</span>
+</header>
+
+<main>
+  <!-- one-time setup -->
+  <section class="card hidden" id="setup">
+    <h2 style="margin:0 0 6px;font-size:18px">One-time setup</h2>
+    <p class="note">Paste the Application (client) ID from your Microsoft app registration. The redirect URI registered there must be exactly:</p>
+    <p><code id="redir"></code></p>
+    <label for="clientId">Application (client) ID</label>
+    <input id="clientId" autocomplete="off" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+    <div style="height:10px"></div>
+    <button class="primary" id="btnSaveId" type="button">Save</button>
+  </section>
+
+  <section class="card hidden" id="signin">
+    <p style="margin-top:0">Sign in with the Microsoft account that owns <b>PA Working File.xlsx</b>.</p>
+    <button class="primary" id="btnIn" type="button">Sign in with Microsoft</button>
+    <p class="note" id="signinErr"></p>
+  </section>
+
+  <!-- entry form -->
+  <form id="form" class="hidden" autocomplete="off">
+    <section class="card">
+      <div class="amt">
+        <div><label for="currency">Currency</label><select id="currency"></select></div>
+        <div><label for="amount">Paid amount</label><input id="amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" required></div>
+      </div>
+      <label for="desc">Description</label>
+      <input id="desc" list="descList" placeholder="e.g. Bus + MTR, Lunch" required>
+      <datalist id="descList"></datalist>
+      <div class="chips" id="quick"></div>
+    </section>
+
+    <section class="card">
+      <label for="type" style="margin-top:0">Type</label>
+      <select id="type" required></select>
+      <label for="subtype">Sub-Type</label>
+      <input id="subtype" list="subList" placeholder="e.g. Meal Outside - HK">
+      <datalist id="subList"></datalist>
+      <div class="chips" id="subChips"></div>
+      <div class="grid2">
+        <div><label for="date">Expense date</label><input id="date" type="date" required></div>
+        <div><label>Angel? (Y/N)</label>
+          <div class="seg" id="angel"><button type="button" class="chip" data-v="Y">Y</button><button type="button" class="chip on" data-v="N">N</button></div>
+        </div>
+      </div>
+      <details>
+        <summary>More: remark, unusual expense</summary>
+        <label for="remark">Remark</label>
+        <input id="remark" placeholder="e.g. shop or place">
+        <label for="unusual">Unusual expense?</label>
+        <input id="unusual" placeholder="e.g. R" maxlength="20">
+      </details>
+    </section>
+
+    <section class="card recent">
+      <h2 id="recentTitle">Recent entries</h2>
+      <ul id="recent"><li><span class="m">Loading…</span></li></ul>
+      <p class="note" id="pendNote"></p>
+    </section>
+
+    <div class="save"><button id="btnSave" type="submit">Add expense</button></div>
+  </form>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.30.0/lib/msal-browser.min.js"></script>
+<script>
+{
+// ---------- settings ----------
+const SHARE_URL = 'https://1drv.ms/x/c/6f28595ea07e4130/IQCSHwqQNEfET5yM_uM2KONpAcJJegcpmGRQNRkVLpDm92M?e=DPDFIP';
+const FILE_NAME = 'PA Working File.xlsx';
+const SCOPES = ['Files.ReadWrite', 'User.Read'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const COLS = 'ABCDEFGHIJKLMNO'.split(''); // A Expense No ... O Angel?
+const QUICK = ['Bus + MTR','Lunch','Dinner','Breakfast','Bubble tea','Supermarket'];
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('exp.'+k); return v==null ? d : JSON.parse(v) }catch{ return d } },
+  set(k, v){ try{ localStorage.setItem('exp.'+k, JSON.stringify(v)) }catch{} }
+};
+const toast = (msg, ms=2600) => { const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('show'), ms) };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}` };
+const sheetFor = iso => iso.slice(0,7);                       // 2026-12-21 -> 2026-12
+const serial = iso => { const [y,m,d]=iso.split('-').map(Number); return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5) };
+const enc = s => encodeURIComponent(s).replace(/'/g, "''");
+
+// ---------- auth ----------
+const redirectUri = location.origin + location.pathname;
+$('redir').textContent = redirectUri;
+let pca, account;
+
+async function initAuth(){
+  const clientId = store.get('clientId', '');
+  if(!clientId){ $('setup').classList.remove('hidden'); return false }
+  pca = new msal.PublicClientApplication({
+    auth:{ clientId, authority:'https://login.microsoftonline.com/consumers', redirectUri },
+    cache:{ cacheLocation:'localStorage' }
+  });
+  await pca.initialize();
+  const res = await pca.handleRedirectPromise().catch(e => { $('signinErr').textContent = e.message; return null });
+  account = res?.account || pca.getAllAccounts()[0];
+  if(!account){ $('signin').classList.remove('hidden'); return false }
+  pca.setActiveAccount(account);
+  $('who').textContent = account.username;
+  $('btnOut').classList.remove('hidden');
+  return true;
+}
+async function token(){
+  try{ return (await pca.acquireTokenSilent({scopes:SCOPES, account})).accessToken }
+  catch(e){ await pca.acquireTokenRedirect({scopes:SCOPES, account}); throw e }
+}
+async function g(path, opt={}){
+  const t = await token();
+  for(let i=0;i<3;i++){
+    const r = await fetch(path.startsWith('http') ? path : GRAPH+path, {
+      ...opt, headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',...(opt.headers||{})}
+    });
+    if(r.status===504 || r.status===429 || r.status===503){ await new Promise(s=>setTimeout(s, 800*(i+1))); continue }
+    if(!r.ok){ let m=r.status+''; try{ m=(await r.json()).error?.message||m }catch{} throw new Error(m) }
+    return r.status===204 ? null : r.json();
+  }
+  throw new Error('Excel is busy, try again');
+}
+
+// ---------- workbook ----------
+let wb = store.get('wb', null);     // {drive, id}
+async function findWorkbook(){
+  if(wb) return wb;
+  try{
+    const b64 = btoa(unescape(encodeURIComponent(SHARE_URL))).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');
+    const it = await g(`/shares/u!${b64}/driveItem?$select=id,parentReference`);
+    wb = {drive: it.parentReference.driveId, id: it.id};
+  }catch{
+    const s = await g(`/me/drive/root/search(q='${enc(FILE_NAME)}')?$select=id,name,parentReference`);
+    const it = (s.value||[]).find(x => x.name === FILE_NAME);
+    if(!it) throw new Error('Could not find '+FILE_NAME+' in your OneDrive');
+    wb = {drive: it.parentReference.driveId, id: it.id};
+  }
+  store.set('wb', wb);
+  return wb;
+}
+const W = () => `/drives/${wb.drive}/items/${wb.id}/workbook`;
+const range = (sheet, addr) => `${W()}/worksheets('${enc(sheet)}')/range(address='${addr}')`;
+
+// last used row = last non-empty cell in column A
+async function lastRow(sheet){
+  const r = await g(range(sheet,'A1:A3000') + '?$select=values');
+  let last = 1;
+  r.values.forEach((v,i) => { if(String(v[0]).trim()!=='') last = i+1 });
+  return {last, colA: r.values.map(v => String(v[0]))};
+}
+
+// shift relative row refs (e.g. B31 -> B32, but not $A$66) for formulas copied from the row above
+function shift(f, from, to){
+  return f.split(/('[^']*'|"[^"]*")/).map((part,i) => i%2 ? part :
+    part.replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, (m,a,c,b,n) => (!b && +n===from) ? `${a}${c}${b}${to}` : m)
+  ).join('');
+}
+
+// ---------- lists from the workbook ----------
+async function loadLists(){
+  const cached = store.get('lists', null);
+  if(cached) fillLists(cached);
+  try{
+    const c = await g(range('Control','A3:B40') + '?$select=values');
+    const types = c.values.map(v=>String(v[0]).trim()).filter(Boolean);
+    const curr  = c.values.map(v=>String(v[1]).trim()).filter(Boolean);
+    const lists = {types, curr};
+    store.set('lists', lists); fillLists(lists);
+  }catch(e){ if(!cached) toast('Could not read Control sheet: '+e.message, 5000) }
+}
+function fillLists({types, curr}){
+  const keepT = $('type').value, keepC = $('currency').value || store.get('lastCur','HKD');
+  $('type').innerHTML = '<option value="">Choose…</option>' + types.map(t=>`<option>${esc(t)}</option>`).join('');
+  $('currency').innerHTML = curr.map(c=>`<option>${esc(c)}</option>`).join('');
+  if(keepT) $('type').value = keepT;
+  $('currency').value = curr.includes(keepC) ? keepC : (curr.includes('HKD') ? 'HKD' : curr[0]);
+}
+
+// learn description -> type/sub-type and type -> sub-types from this month and last month
+let learned = store.get('learned', {desc:{}, sub:{}});
+async function learn(sheet){
+  try{
+    const {last} = await lastRow(sheet);
+    if(last < 2) return [];
+    const r = await g(range(sheet, `A2:O${last}`) + '?$select=values');
+    r.values.forEach(v => {
+      const d=String(v[9]).trim(), t=String(v[10]).trim(), s=String(v[11]).trim();
+      if(d && t) learned.desc[d] = {t, s};
+      if(t && s){ (learned.sub[t] ||= {}); learned.sub[t][s] = (learned.sub[t][s]||0)+1 }
+    });
+    store.set('learned', learned);
+    return r.values;
+  }catch{ return [] }
+}
+function fillDescList(){
+  $('descList').innerHTML = Object.keys(learned.desc).slice(0,300).map(d=>`<option value="${esc(d)}">`).join('');
+}
+function fillSubs(){
+  const t = $('type').value, subs = Object.entries(learned.sub[t]||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+  $('subList').innerHTML = subs.map(s=>`<option value="${esc(s)}">`).join('');
+  $('subChips').innerHTML = subs.slice(0,6).map(s=>`<button type="button" class="chip${s===$('subtype').value?' on':''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+}
+
+// ---------- recent list ----------
+function showRecent(rows, sheet){
+  const pending = store.get('queue', []);
+  $('recentTitle').textContent = `Recent entries · ${sheet}`;
+  const items = rows.slice(-8).reverse().map(v => `<li><span class="d">${esc(v[9])}</span><span class="a">${esc(v[1])} ${Number(v[2]||0).toFixed(2)}</span><span class="m">${esc(v[7])} · ${esc(v[10])} / ${esc(v[11])}</span><span></span></li>`);
+  const p = pending.map(e => `<li><span class="d">${esc(e.desc)}</span><span class="a pend">${esc(e.cur)} ${Number(e.amt).toFixed(2)}</span><span class="m pend">Waiting to sync · ${esc(e.date)}</span><span></span></li>`);
+  $('recent').innerHTML = (p.concat(items).join('')) || '<li><span class="m">No entries yet this month</span></li>';
+  $('pendNote').textContent = pending.length ? `${pending.length} not yet in Excel — they'll be added when you're back online.` : '';
+}
+
+async function refresh(){
+  const sheet = sheetFor($('date').value || todayISO());
+  $('sheetTag').textContent = 'Sheet ' + sheet;
+  const rows = await learn(sheet);
+  fillDescList(); fillSubs();
+  showRecent(rows.filter(v=>String(v[0]).trim()), sheet);
+}
+
+// ---------- write one expense ----------
+async function append(e){
+  await findWorkbook();
+  const sheet = sheetFor(e.date);
+  let info;
+  try{ info = await lastRow(sheet) }
+  catch(err){ throw new Error(`Sheet "${sheet}" not found. Create it in Excel first (copy last month's sheet), then retry.`) }
+  const {last, colA} = info, row = last + 1;
+
+  // template = formulas + number formats of the last filled row
+  const tpl = last >= 2 ? await g(range(sheet, `A${last}:O${last}`) + '?$select=formulas,numberFormat') : null;
+  const tf = tpl?.formulas[0] || [], nf = tpl?.numberFormat[0] || [];
+
+  // Expense No = YYYYMMDD + 2-digit sequence for that day
+  const ymd = e.date.replace(/-/g,'');
+  const seq = colA.filter(a => a.length===10 && a.startsWith(ymd)).map(a=>+a.slice(8)).reduce((m,n)=>Math.max(m,n),0) + 1;
+  const no = ymd + pad(seq);
+
+  const val = {A:+no, B:e.cur, C:+e.amt, D:'', E:'', F:'', G:'', H:serial(e.date), I:'', J:e.desc, K:e.type, L:e.sub, M:e.unusual, N:e.remark, O:e.angel};
+  const formulas = COLS.map((c,i) => {
+    const f = tf[i];
+    if(typeof f==='string' && f.startsWith('=') && !(c in {A:1,B:1,C:1,H:1,J:1,K:1,L:1,M:1,N:1,O:1})) return shift(f, last, row);
+    if(c==='E' && !val.E) return e.cur==='HKD' ? 1 : '';   // fallback if no formula above
+    return val[c];
+  });
+  // fallbacks when the sheet is brand new (no row to copy formulas from)
+  if(!tf.length){
+    formulas[4] = `=IFERROR(VLOOKUP(B${row},'${sheet} - Summary'!$A$66:$B$70,2,FALSE()),"")`;
+    formulas[6] = `=IFERROR(C${row}*E${row},0)`;
+    formulas[8] = `=IF(H${row}<>"",TEXT(H${row},"ddd"),"")`;
+  }
+  const body = {formulas:[formulas]};
+  if(nf.length===15){ nf[7] = nf[7] && nf[7]!=='General' ? nf[7] : 'dd-mmm-yy'; body.numberFormat=[nf] }
+  else body.numberFormat=[COLS.map(c => c==='H' ? 'dd-mmm-yy' : (c==='C'||c==='E'||c==='G') ? '#,##0.00' : 'General')];
+  await g(range(sheet, `A${row}:O${row}`), {method:'PATCH', body:JSON.stringify(body)});
+  return {sheet, row, no};
+}
+
+async function flush(){
+  const q = store.get('queue', []);
+  if(!q.length || !navigator.onLine) return;
+  let n = 0;
+  for(const e of q){
+    try{ await append(e); n++; store.set('queue', q.slice(n)) }
+    catch(err){ if(/not found/.test(err.message)) toast(err.message, 6000); break }
+  }
+  store.set('queue', q.slice(n));
+  if(n) toast(`Synced ${n} saved expense${n>1?'s':''} to Excel`);
+}
+
+// ---------- form ----------
+let angel = 'N';
+function bind(){
+  $('date').value = todayISO();
+  $('quick').innerHTML = QUICK.map(q=>`<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  $('quick').addEventListener('click', ev => { const b=ev.target.closest('[data-q]'); if(!b) return; $('desc').value=b.dataset.q; applyDesc() });
+  $('desc').addEventListener('change', applyDesc);
+  $('type').addEventListener('change', () => { $('subtype').value=''; fillSubs() });
+  $('subChips').addEventListener('click', ev => { const b=ev.target.closest('[data-s]'); if(!b) return; $('subtype').value=b.dataset.s; fillSubs() });
+  $('subtype').addEventListener('input', fillSubs);
+  $('angel').addEventListener('click', ev => { const b=ev.target.closest('[data-v]'); if(!b) return; angel=b.dataset.v; [...$('angel').children].forEach(c=>c.classList.toggle('on', c===b)) });
+  $('date').addEventListener('change', () => refresh().catch(()=>{}));
+  $('currency').addEventListener('change', () => store.set('lastCur', $('currency').value));
+  $('form').addEventListener('submit', save);
+}
+function applyDesc(){
+  const m = learned.desc[$('desc').value.trim()];
+  if(m){ $('type').value = m.t; $('subtype').value = m.s; fillSubs() }
+}
+async function save(ev){
+  ev.preventDefault();
+  const e = {
+    date:$('date').value, cur:$('currency').value, amt:$('amount').value, desc:$('desc').value.trim(),
+    type:$('type').value, sub:$('subtype').value.trim(), remark:$('remark').value.trim(), unusual:$('unusual').value.trim(), angel
+  };
+  if(!(+e.amt>0)) return toast('Enter an amount');
+  if(!e.desc || !e.type) return toast('Add a description and type');
+  const btn = $('btnSave'); btn.disabled = true; btn.textContent = 'Saving…';
+  try{
+    if(!navigator.onLine) throw new Error('offline');
+    const r = await append(e);
+    toast(`Added to ${r.sheet}, row ${r.row}`);
+    learned.desc[e.desc] = {t:e.type, s:e.sub}; store.set('learned', learned);
+    resetForm(); refresh().catch(()=>{});
+  }catch(err){
+    if(err.message==='offline' || err instanceof TypeError){
+      const q = store.get('queue', []); q.push(e); store.set('queue', q);
+      toast('Offline — saved on this phone, will sync later'); resetForm(); refresh().catch(()=>{});
+    } else toast(err.message, 6000);
+  }finally{ btn.disabled=false; btn.textContent='Add expense' }
+}
+function resetForm(){
+  ['amount','desc','subtype','remark','unusual'].forEach(i => $(i).value='');
+  $('type').value=''; fillSubs(); $('amount').focus();
+}
+
+// ---------- start ----------
+$('btnSaveId').addEventListener('click', () => {
+  const v = $('clientId').value.trim();
+  if(!/^[0-9a-f-]{36}$/i.test(v)) return toast('That doesn\'t look like a client ID');
+  store.set('clientId', v); location.reload();
+});
+$('btnIn').addEventListener('click', () => pca.loginRedirect({scopes:SCOPES, prompt:'select_account'}));
+$('btnOut').addEventListener('click', () => { store.set('wb', null); pca.logoutRedirect({account}) });
+addEventListener('online', () => flush().then(()=>refresh()).catch(()=>{}));
+
+(async () => {
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  try{
+    if(!await initAuth()) return;
+    $('form').classList.remove('hidden');
+    bind();
+    await findWorkbook();
+    await loadLists();
+    await flush().catch(()=>{});
+    await refresh();
+  }catch(e){ toast(e.message, 6000) }
+})();
+}
+</script>
+</body>
+</html>
