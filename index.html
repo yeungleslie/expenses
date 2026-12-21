@@ -62,7 +62,13 @@ code{overflow-wrap:anywhere;font-size:13px}
 .scanRow.busy .scanBtn{opacity:.7;pointer-events:none}
 .desk{display:none}
 @media (hover:hover) and (pointer:fine){.cam{display:none}.scanRow{grid-template-columns:1fr}.desk{display:inline}}
-.scan.drag{outline:2px dashed var(--acc);outline-offset:-6px}
+.drop{margin-top:10px;border:2px dashed var(--line);border-radius:12px;padding:22px 12px;text-align:center;color:var(--mute);cursor:pointer;flex-direction:column;gap:2px}
+.drop b{color:var(--ink);font-weight:600}
+.drop span{font-size:13px}
+@media (hover:hover) and (pointer:fine){.drop.desk{display:flex}}
+#dropAll{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(20,83,45,.86);color:#fff;font-size:26px;font-weight:600;border:4px dashed #fff;margin:10px;border-radius:18px;pointer-events:none}
+body.dragging #dropAll{display:flex}
+body.dragging .drop{border-color:var(--acc)}
 .bar{height:6px;border-radius:3px;background:var(--line);margin-top:10px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 .auto{border-color:var(--acc)!important;box-shadow:0 0 0 1px var(--acc)}
@@ -105,10 +111,11 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
         <label class="scanBtn cam" for="photo">📷 Scan</label>
         <label class="scanBtn" for="file" id="attachBtn"><span id="scanLabel">📎 Attach receipt</span></label>
       </div>
+      <label class="drop desk" for="file"><b>Drag &amp; drop a receipt here</b><span>PDF, photo or screenshot · or paste with Ctrl/⌘ V</span></label>
       <input id="photo" type="file" accept="image/*" capture="environment" class="hidden">
       <input id="file" type="file" accept="image/*,application/pdf,.pdf" class="hidden">
       <div class="bar hidden" id="scanBar"><i id="scanProg"></i></div>
-      <p class="note" id="scanNote">Attach a photo, screenshot or PDF receipt<span class="desk">, or drag it here or paste it (Ctrl/⌘ V)</span>. The fields are filled in for you to check.</p>
+      <p class="note" id="scanNote">Attach a photo, screenshot or PDF receipt. The fields are filled in for you to check.</p>
       <details class="hidden" id="scanTextBox"><summary>Text read from receipt</summary><img id="scanImg" alt="Scanned receipt"><pre id="scanText"></pre></details>
     </section>
 
@@ -156,6 +163,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="dropAll">Drop the receipt to read it</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.30.0/lib/msal-browser.min.js"></script>
 <script>
@@ -569,11 +577,18 @@ function bind(){
   $('currency').addEventListener('change', () => store.set('lastCur', $('currency').value));
   $('form').addEventListener('submit', save);
   for(const id of ['photo','file']) $(id).addEventListener('change', () => { const f = $(id).files[0]; if(f) scan(f) });
-  // computer: drag a receipt onto the card, or paste a screenshot
-  const card = document.querySelector('.scan');
-  ['dragenter','dragover'].forEach(t => card.addEventListener(t, e => { e.preventDefault(); card.classList.add('drag') }));
-  ['dragleave','drop'].forEach(t => card.addEventListener(t, e => { e.preventDefault(); card.classList.remove('drag') }));
-  card.addEventListener('drop', e => { const f = e.dataTransfer?.files?.[0]; if(f) scan(f) });
+  // computer: drop a receipt anywhere on the page, or paste a screenshot
+  let depth = 0;
+  const isFile = e => [...(e.dataTransfer?.types||[])].includes('Files');
+  addEventListener('dragenter', e => { if(!isFile(e)) return; e.preventDefault(); depth++; document.body.classList.add('dragging') });
+  addEventListener('dragover',  e => { if(isFile(e)) e.preventDefault() });
+  addEventListener('dragleave', e => { if(isFile(e) && --depth<=0){ depth=0; document.body.classList.remove('dragging') } });
+  addEventListener('drop', e => {
+    if(!isFile(e)) return;
+    e.preventDefault(); depth = 0; document.body.classList.remove('dragging');
+    const f = [...e.dataTransfer.files].find(f => /^image\/|pdf/.test(f.type) || /\.pdf$/i.test(f.name));
+    if(f) scan(f); else toast('Drop a PDF or an image of the receipt');
+  });
   document.addEventListener('paste', e => {
     const f = [...(e.clipboardData?.files||[])].find(f => /^image\/|pdf/.test(f.type));
     if(f){ e.preventDefault(); scan(f) }
