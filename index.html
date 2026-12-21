@@ -53,7 +53,11 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0;mi
 .total .note{margin:6px 0 0}
 .total .note:empty{display:none}
 .recent h2{font-size:15px;margin:0 0 6px}
-.trend h2{font-size:15px;margin:0 0 8px}
+.trend h2{font-size:15px;margin:0}
+.trendHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+.avg{text-align:right;display:flex;flex-direction:column;line-height:1.25;flex:none}
+.avg small{font-size:13px;color:var(--mute)}
+.avg b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .chart{position:relative}
 #trend{display:block;width:100%;height:220px;touch-action:pan-y}
 #trend .grid{stroke:var(--line);stroke-width:1}
@@ -188,7 +192,10 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
     </section>
 
     <section class="card trend">
-      <h2>Monthly spending (HKD)</h2>
+      <div class="trendHead">
+        <h2>Monthly spending</h2>
+        <div class="avg"><small>Monthly average</small><b id="avgAmt">—</b><small id="avgNote"></small></div>
+      </div>
       <div class="chart"><svg id="trend" role="img" aria-label="Line chart of total spending in HKD by month"></svg><div class="tip hidden" id="tip"></div></div>
       <p class="note" id="trendNote">Loading…</p>
       <details><summary>Show as table</summary><table id="trendTable"></table></details>
@@ -390,30 +397,60 @@ async function loadTrend(sheet, currentTotal){
     names = {t: Date.now(), list: r.value.map(w => w.name)};
     store.set('sheetNames', names);
   }
-  const months = names.list.filter(n => /^\d{4}-\d{2}$/.test(n) && n <= sheet).sort().slice(-12);
-  if(!months.includes(sheet)) months.push(sheet);
-  const cache = store.get('monthTotals', {});
-  const out = [];
-  for(const m of months){
-    if(m===sheet && currentTotal!=null){ out.push({m, v: currentTotal}); continue }
-    const c = cache[m], fresh = c && (m < sheetFor(todayISO()) ? Date.now()-c.t < 864e5 : Date.now()-c.t < 6e5);
-    if(fresh){ out.push({m, v: c.v}); continue }
+  const now = sheetFor(todayISO()), thisYear = now.slice(0,4);
+  const yr = +sheet.slice(0,4), mo = +sheet.slice(5);
+  // the 12 months ending with the month being viewed
+  const window12 = Array.from({length:12}, (_,i) => { const d = new Date(yr, mo-12+i, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}` });
+
+  // 1) monthly totals from the yearly sheets ("2025", "2026"): the "Total Expense" row under the YYYY-MM headers
+  const totals = {};
+  const years = [...new Set([window12[0].slice(0,4), sheet.slice(0,4), thisYear])].filter(y => names.list.includes(y));
+  const ycache = store.get('yearTotals', {});
+  for(const y of years){
+    const c = ycache[y];
+    if(c && Date.now()-c.t < 6e5){ Object.assign(totals, c.map); continue }
     try{
-      const r = await g(range(m, 'A2:G2000') + '?$select=values');
-      const v = sumG(r.values); cache[m] = {v, t: Date.now()}; out.push({m, v});
-    }catch{ /* sheet unreadable: leave it out */ }
+      const r = await g(range(y, 'A1:Z60') + '?$select=text,values');
+      const map = {}, hdr = r.text.find(row => row.filter(t => /^\d{4}-\d{2}$/.test(String(t).trim())).length >= 3);
+      const tot = r.values.findIndex(row => /^total expense$/i.test(String(row[0]).trim()));
+      if(hdr && tot >= 0) hdr.forEach((t,ci) => { const m = String(t).trim(), v = r.values[tot][ci];
+        if(/^\d{4}-\d{2}$/.test(m) && typeof v==='number') map[m] = v });
+      ycache[y] = {t: Date.now(), map}; Object.assign(totals, map);
+    }catch{ /* no yearly sheet: fall back to monthly sheets */ }
+  }
+  store.set('yearTotals', ycache);
+
+  // 2) any month still missing but with its own YYYY-MM sheet: add up column G there
+  const cache = store.get('monthTotals', {});
+  const need = new Set(window12.concat(Array.from({length:+now.slice(5)-1}, (_,i) => `${thisYear}-${pad(i+1)}`)));
+  for(const m of need){
+    if(m in totals || !names.list.includes(m) || m===sheet) continue;
+    const c = cache[m];
+    if(c && Date.now()-c.t < 864e5){ totals[m] = c.v; continue }
+    try{ const r = await g(range(m, 'A2:G2000') + '?$select=values'); const v = sumG(r.values); cache[m] = {v, t: Date.now()}; totals[m] = v }catch{}
   }
   store.set('monthTotals', cache);
-  trendData = out; drawTrend();
+  if(currentTotal!=null) totals[sheet] = currentTotal;          // the month on screen is always live
+
+  trendData = window12.filter(m => m in totals && m <= now).map(m => ({m, v: totals[m]}));
+  // average: this calendar year, January up to last month
+  const done = Object.keys(totals).filter(m => m.startsWith(thisYear) && m < now).sort();
+  avgInfo = {months: done, avg: done.length ? done.reduce((s,m) => s + totals[m], 0) / done.length : null};
+  drawTrend();
 }
+let avgInfo = {months: [], avg: null};
 
 function drawTrend(){
   const svg = $('trend'), W0 = svg.clientWidth || 320, H = 220, d = trendData;
   const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
   const full = m => new Date(+m.slice(0,4), +m.slice(5)-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
   const k = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(n>=1e4?0:1)+'k' : Math.round(n)+'';
+  // average of this year's complete months (worked out in loadTrend)
+  const done = avgInfo.months, avg = avgInfo.avg;
+  $('avgAmt').textContent = avg==null ? '—' : 'HKD ' + Math.round(avg).toLocaleString('en-HK');
+  $('avgNote').textContent = done.length ? `${mmm(done[0])}–${mmm(done[done.length-1])} ${done[0].slice(0,4)}, ${done.length} month${done.length>1?'s':''}` : 'from next month';
   $('trendTable').innerHTML = d.map(x => `<tr><td>${esc(full(x.m))}</td><td>HKD ${esc(money(x.v))}</td></tr>`).join('');
-  $('trendNote').textContent = d.length ? (d.length<12 ? `Showing the ${d.length} month${d.length>1?'s':''} that have a monthly sheet, like 2026-12.` : '') : 'No monthly sheets found.';
+  $('trendNote').textContent = d.length ? 'Monthly totals from the "Total Expense" row of your yearly sheet; this month is live.' : 'No monthly totals found.';
   if(!d.length){ svg.innerHTML=''; return }
   const L = 54, R = 16, T = 26, B = 26, pw = W0-L-R, ph = H-T-B;
   // round axis steps: 1, 2, 2.5 or 5 × 10^n
@@ -427,15 +464,26 @@ function drawTrend(){
   // a $K label on every point: above peaks, below dips, so labels stay off the line
   const gap = d.length>1 ? pw/(d.length-1) : pw;
   const dk = v => '$' + (v/1e3).toFixed(gap>=46 || v<1e4 ? 1 : 0) + 'K';
-  const side = d.map((p,i) => { const nb = [d[i-1]?.v, d[i+1]?.v].filter(v => v!=null), avg = nb.length ? nb.reduce((a,b)=>a+b)/nb.length : 0;
-    return p.v < avg && i!==hi ? 1 : -1 });                     // 1 = below, -1 = above
+  // peaks keep their label above, dips below; points on a slope can move if labels would touch
+  const kind = d.map((p,i) => { const a = d[i-1]?.v, b = d[i+1]?.v;
+    if(i===hi) return 'peak';
+    if((a==null||a<=p.v) && (b==null||b<=p.v)) return 'peak';
+    if((a==null||a>=p.v) && (b==null||b>=p.v)) return 'dip';
+    return 'slope' });
+  const side = d.map((p,i) => kind[i]==='dip' ? 1 : kind[i]==='peak' ? -1 : (p.v < ((d[i-1].v + d[i+1].v)/2) ? 1 : -1)); // 1 below, -1 above
   const at = (i,s) => s>0 ? Math.min(y(d[i].v)+20, T+ph-4) : Math.max(y(d[i].v)-10, 12);
-  const wide = 7 * Math.max(...d.map(p => dk(p.v).length));       // rough label width in px
-  for(let i=1;i<d.length;i++){                                    // flip a label that would touch its neighbour
-    if(side[i]===side[i-1] && gap < wide + 4 && Math.abs(at(i,side[i]) - at(i-1,side[i-1])) < 15) side[i] = -side[i];
+  const wide = 8 * Math.max(...d.map(p => dk(p.v).length));       // rough label width in px
+  const vis = d.map(() => true);
+  const clash = (i,j) => vis[i] && vis[j] && side[i]===side[j] && gap*Math.abs(i-j) < wide + 4 && Math.abs(at(i,side[i]) - at(j,side[j])) < 15;
+  for(let i=1;i<d.length;i++){
+    if(!clash(i,i-1)) continue;
+    const mv = kind[i]==='slope' ? i : kind[i-1]==='slope' ? i-1 : null;   // move the label on a slope
+    if(mv==null) continue;
+    side[mv] = -side[mv];
+    if(clash(i,i-1) || (mv>0 && clash(mv,mv-1)) || (mv<last && clash(mv,mv+1))) vis[mv] = mv===last;  // still crowded: drop it
   }
   const ly = i => at(i, side[i]);
-  const labelAt = d.map((_,i) => i);
+  const labelAt = d.map((_,i) => i).filter(i => vis[i]);
   svg.setAttribute('viewBox', `0 0 ${W0} ${H}`);
   svg.innerHTML =
     ticks.map(t => `<line class="grid" x1="${L}" x2="${W0-R}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L-6}" y="${y(t)+4}" text-anchor="end">${t ? '$'+k(t).toUpperCase() : '0'}</text>`).join('') +
