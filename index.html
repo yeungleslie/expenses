@@ -61,7 +61,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0;mi
 #trend .ln{fill:none;stroke:var(--line-c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 #trend .pt{fill:var(--line-c);stroke:var(--card);stroke-width:2}
 #trend .pt.now{fill:var(--acc)}
-#trend .lab{fill:var(--ink);font-size:12px;font-weight:600}
+#trend .lab{fill:var(--ink);font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
 #trend .cross{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 3}
 :root{--line-c:light-dark(#14532d,#4ade80)}
 .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;pointer-events:none}
@@ -415,7 +415,7 @@ function drawTrend(){
   $('trendTable').innerHTML = d.map(x => `<tr><td>${esc(full(x.m))}</td><td>HKD ${esc(money(x.v))}</td></tr>`).join('');
   $('trendNote').textContent = d.length ? (d.length<12 ? `Showing the ${d.length} month${d.length>1?'s':''} that have a monthly sheet, like 2026-12.` : '') : 'No monthly sheets found.';
   if(!d.length){ svg.innerHTML=''; return }
-  const L = 44, R = 14, T = 26, B = 26, pw = W0-L-R, ph = H-T-B;
+  const L = 54, R = 16, T = 26, B = 26, pw = W0-L-R, ph = H-T-B;
   // round axis steps: 1, 2, 2.5 or 5 × 10^n
   const raw = Math.max(...d.map(x=>x.v), 1), mag = Math.pow(10, Math.floor(Math.log10(raw/4)));
   const step = [1,2,2.5,5,10].map(s=>s*mag).find(s => s*4 >= raw) || 10*mag;
@@ -424,18 +424,26 @@ function drawTrend(){
   const ticks = Array.from({length:nT+1}, (_,i) => i*step);
   const every = Math.ceil(d.length / Math.max(1, Math.floor(pw/38)));
   const hi = d.reduce((b,p,i) => p.v>d[b].v ? i : b, 0), last = d.length-1;
-  const labelAt = [...new Set([hi, last])];
-  // value label above the point, or below it when the line arrives from above
-  const ly = i => { const pv = d[i-1]?.v, nv = d[i+1]?.v, up = (pv!=null && pv>d[i].v) || (nv!=null && nv>d[i].v);
-    return i!==hi && up ? y(d[i].v)+20 : y(d[i].v)-10 };
+  // a $K label on every point: above peaks, below dips, so labels stay off the line
+  const gap = d.length>1 ? pw/(d.length-1) : pw;
+  const dk = v => '$' + (v/1e3).toFixed(gap>=46 || v<1e4 ? 1 : 0) + 'K';
+  const side = d.map((p,i) => { const nb = [d[i-1]?.v, d[i+1]?.v].filter(v => v!=null), avg = nb.length ? nb.reduce((a,b)=>a+b)/nb.length : 0;
+    return p.v < avg && i!==hi ? 1 : -1 });                     // 1 = below, -1 = above
+  const at = (i,s) => s>0 ? Math.min(y(d[i].v)+20, T+ph-4) : Math.max(y(d[i].v)-10, 12);
+  const wide = 7 * Math.max(...d.map(p => dk(p.v).length));       // rough label width in px
+  for(let i=1;i<d.length;i++){                                    // flip a label that would touch its neighbour
+    if(side[i]===side[i-1] && gap < wide + 4 && Math.abs(at(i,side[i]) - at(i-1,side[i-1])) < 15) side[i] = -side[i];
+  }
+  const ly = i => at(i, side[i]);
+  const labelAt = d.map((_,i) => i);
   svg.setAttribute('viewBox', `0 0 ${W0} ${H}`);
   svg.innerHTML =
-    ticks.map(t => `<line class="grid" x1="${L}" x2="${W0-R}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L-6}" y="${y(t)+4}" text-anchor="end">${k(t)}</text>`).join('') +
+    ticks.map(t => `<line class="grid" x1="${L}" x2="${W0-R}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L-6}" y="${y(t)+4}" text-anchor="end">${t ? '$'+k(t).toUpperCase() : '0'}</text>`).join('') +
     d.map((p,i) => ((i%every===0 && last-i>=every) || i===last) ? `<text class="ax" x="${x(i)}" y="${H-6}" text-anchor="middle">${esc(mmm(p.m))}</text>` : '').join('') +
     `<path class="ln" d="${d.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)).join('')}"/>` +
     `<line class="cross hidden" id="cross" y1="${T}" y2="${T+ph}"/>` +
     d.map((p,i) => `<circle class="pt${i===last?' now':''}" cx="${x(i)}" cy="${y(p.v)}" r="5"/>`).join('') +
-    labelAt.map(i => `<text class="lab" x="${Math.min(Math.max(x(i), L+20), W0-R-16)}" y="${ly(i)}" text-anchor="middle">${k(d[i].v)}</text>`).join('');
+    labelAt.map(i => `<text class="lab" x="${Math.min(Math.max(x(i), L+20), W0-R-16)}" y="${ly(i)}" text-anchor="middle">${dk(d[i].v)}</text>`).join('');
   // hover / tap: nearest month
   const tip = $('tip'), cross = svg.querySelector('#cross');
   const show = ev => {
