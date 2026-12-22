@@ -114,7 +114,10 @@
         <b id="mLabel">—</b>
         <button type="button" class="iconBtn" id="mNext" aria-label="Next month">›</button>
       </div>
-      <label for="q">Search</label>
+      <div class="listTools">
+        <label for="q" style="margin:0">Search</label>
+        <button type="button" class="plain refreshBtn" id="listRefresh">↻ Refresh</button>
+      </div>
       <input id="q" type="search" placeholder="Description, type, remark or amount" autocomplete="off">
     </div>
     <div class="card">
@@ -353,6 +356,7 @@ async function flush(){
     catch(err){ if(/not found/.test(err.message)) toast(err.message, 6000); break }
   }
   store.set('queue', q.slice(n));
+  if(n) entriesStale = true;
   if(n) toast(`Synced ${n} saved expense${n>1?'s':''} to Excel`);
 }
 
@@ -746,8 +750,8 @@ async function save(ev){
 }
 // after a save: forget cached figures for that month and year, then reload everything shown
 async function afterSave(sheet){
+  entriesStale = true;                       // the Entries tab reloads next time it's opened
   try{ await refresh() }catch{}
-  if(viewSheet === sheet) entriesStale = true;
 }
 
 // confirmation pop-up
@@ -943,6 +947,12 @@ function bindEntries(){
   $('mPrev').addEventListener('click', () => { viewSheet = addMonths(viewSheet, -1); $('q').value=''; loadEntries() });
   $('mNext').addEventListener('click', () => { viewSheet = addMonths(viewSheet, 1); $('q').value=''; loadEntries() });
   $('q').addEventListener('input', drawEntries);
+  $('listRefresh').addEventListener('click', async () => {
+    const b = $('listRefresh'); b.disabled = true; b.textContent = '↻ Loading…';
+    await loadEntries();
+    b.disabled = false; b.textContent = '↻ Refresh';
+    toast('Entries refreshed');
+  });
   $('list').addEventListener('click', ev => { const b = ev.target.closest('[data-no]'); if(b) openEdit(b.dataset.no) });
   $('editForm').addEventListener('submit', saveEdit);
   $('editCancel').addEventListener('click', closeEdit);
