@@ -6,120 +6,31 @@
 <meta name="theme-color" content="#14532d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Expenses">
+<meta name="apple-mobile-web-app-title" content="Personal Expense Entry">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Expenses</title>
+<title>Personal Expense Entry</title>
+<meta name="claude:search" content="A phone and web app for recording daily expenses into a personal Excel workbook on OneDrive. Add an expense by typing or by scanning a receipt, and edit or delete past entries month by month. Green and white mobile form with tabs for Add and Entries.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#eef0ee,#0f1512);--card:light-dark(#fff,#18211c);--ink:light-dark(#111814,#e8eee9);--mute:light-dark(#5b6660,#93a199);--line:light-dark(#d6dbd7,#2a352f);--green:#14532d;--acc:#ff4f00;--ok:#15803d;--bad:#c2410c}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 Geist,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:clip}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-button,input,select,textarea{font:inherit;color:inherit}
-.hidden{display:none!important}
-header{background:var(--green);color:#fff;padding:14px 16px 18px}
-header .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-header h1{font-size:20px;font-weight:600;margin:0}
-header small{opacity:.8;font-size:13px}
-#sheetTag{display:inline-block;margin-top:6px;background:rgba(255,255,255,.14);border-radius:6px;padding:2px 8px;font-size:13px}
-.ghost{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;min-height:36px}
-main{max-width:560px;margin:0 auto;padding:12px 12px 120px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
-label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
-input,select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:46px}
-input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-.amt{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px}
-#amount{font-size:30px;font-weight:600;padding:8px 12px;min-height:58px}
-.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
-.chip.on{background:var(--green);border-color:var(--green);color:#fff}
-.seg{display:flex;gap:6px}
-.seg .chip{flex:1;min-height:44px}
-/* iPhone Safari: let the date box shrink to its space instead of overflowing */
-input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
-input[type=date]::-webkit-date-and-time-value{text-align:left}
-.angelRow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
-.angelRow span{font-size:15px}
-.angelRow .seg{flex:0 0 150px}
-.angelRow .seg3{flex-basis:200px}
-details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0;min-height:36px}
-.save{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
-.save button{display:block;width:100%;max-width:560px;margin:0 auto;background:var(--acc);color:#fff;border:0;border-radius:14px;font-size:18px;font-weight:600;min-height:56px}
-.save button:disabled{opacity:.5}
-.primary{background:var(--green);color:#fff;border:0;border-radius:12px;padding:12px 16px;font-weight:600;min-height:48px;width:100%}
-.total h2{font-size:15px;margin:0;color:var(--mute);font-weight:500}
-.total .big{font-size:36px;font-weight:600;line-height:1.15;margin:4px 0 6px;font-variant-numeric:tabular-nums}
-.total .big small{font-size:16px;color:var(--mute);font-weight:500}
-.total .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.total .head span{font-size:13px;color:var(--mute)}
-.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
-.tiles div{background:var(--bg);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
-.tiles small{font-size:13px;color:var(--mute)}
-.tiles b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tiles b i{font-style:normal;font-size:12px;color:var(--mute);font-weight:500;margin-right:3px}
-.total .note{margin:6px 0 0}
-.total .note:empty{display:none}
-.recent h2{font-size:15px;margin:0 0 6px}
-.trend h2{font-size:15px;margin:0 0 8px}
-
-.chart{position:relative}
-#trend{display:block;width:100%;height:220px;touch-action:pan-y}
-#trend .grid{stroke:var(--line);stroke-width:1}
-#trend .ax{fill:var(--mute);font-size:12px}
-#trend .ln{fill:none;stroke:var(--line-c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-#trend .pt{fill:var(--line-c);stroke:var(--card);stroke-width:2}
-#trend .pt.now{fill:var(--acc)}
-#trend .lab{fill:var(--ink);font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
-#trend .cross{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 3}
-:root{--line-c:light-dark(#14532d,#4ade80)}
-.tip{position:absolute;top:0;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;pointer-events:none}
-.trend table{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
-.trend td{padding:5px 0;border-top:1px solid var(--line)}
-.trend td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.recent ul{list-style:none;margin:0;padding:0}
-.recent li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}
-.recent li:first-child{border-top:0}
-.recent .d{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.recent .m{font-size:13px;color:var(--mute)}
-.recent .a{font-weight:600;text-align:right}
-.pend{color:var(--bad)}
-#toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:9;max-width:92vw;opacity:0;transition:opacity .2s;pointer-events:none}
-#toast.show{opacity:1}
-.note{font-size:13px;color:var(--mute)}
-code{overflow-wrap:anywhere;font-size:13px}
-.scanBtn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:12px;background:var(--green);color:#fff;font-weight:600;font-size:17px;cursor:pointer;margin:0}
-.scanRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}
-.scanRow.busy .scanBtn{opacity:.7;pointer-events:none}
-.desk{display:none}
-@media (hover:hover) and (pointer:fine){.cam{display:none}.scanRow{grid-template-columns:1fr}.desk{display:inline}}
-.drop{margin-top:10px;border:2px dashed var(--line);border-radius:12px;padding:22px 12px;text-align:center;color:var(--mute);cursor:pointer;flex-direction:column;gap:2px}
-.drop b{color:var(--ink);font-weight:600}
-.drop span{font-size:13px}
-@media (hover:hover) and (pointer:fine){.drop.desk{display:flex}}
-#dropAll{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(20,83,45,.86);color:#fff;font-size:26px;font-weight:600;border:4px dashed #fff;margin:10px;border-radius:18px;pointer-events:none}
-body.dragging #dropAll{display:flex}
-body.dragging .drop{border-color:var(--acc)}
-.bar{height:6px;border-radius:3px;background:var(--line);margin-top:10px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
-.auto{border-color:var(--acc)!important;box-shadow:0 0 0 1px var(--acc)}
-#scanImg{display:block;max-width:100%;max-height:260px;margin:6px 0;border-radius:8px}
-pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-radius:8px;max-height:240px;overflow:auto}
-</style>
+<link rel="stylesheet" href="common.css">
 </head>
 <body>
 
 <header>
   <div class="row">
-    <div><h1>Expenses</h1><small id="who">Not signed in</small></div>
+    <div><h1>Personal Expense Entry</h1><small id="who">Not signed in</small></div>
     <button class="ghost hidden" id="btnOut" type="button">Sign out</button>
   </div>
   <span id="sheetTag">Sheet —</span>
 </header>
+<div class="tabs hidden" id="tabs" role="tablist">
+  <div class="tabsWrap" style="display:flex;gap:6px;width:100%;justify-content:center">
+    <button type="button" role="tab" id="tabAdd" aria-selected="true" aria-controls="form">Add</button>
+    <button type="button" role="tab" id="tabList" aria-selected="false" aria-controls="entries">Entries</button>
+  </div>
+</div>
 
 <main>
   <!-- one-time setup -->
@@ -138,6 +49,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
     <button class="primary" id="btnIn" type="button">Sign in with Microsoft</button>
     <p class="note" id="signinErr"></p>
   </section>
+
 
   <!-- entry form -->
   <form id="form" class="hidden" autocomplete="off">
@@ -191,135 +103,87 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
       </details>
     </section>
 
-    <section class="card total">
-      <div class="head"><h2 id="totalTitle">This month</h2><span id="totalCount"></span></div>
-      <div class="big"><span id="totalAmt">—</span></div>
-      <div class="tiles">
-        <div><small>Today</small><b id="tToday">—</b></div>
-        <div><small>Yesterday</small><b id="tYest">—</b></div>
-        <div><small id="ytdLabel">Year to date</small><b id="tYtd">—</b></div>
-        <div><small id="avgLabel">Monthly average</small><b id="tAvg">—</b></div>
-      </div>
-      <p class="note pend" id="totalPend"></p>
-    </section>
-
-    <section class="card recent">
-      <h2 id="recentTitle">Top 10 expenses</h2>
-      <ul id="recent"><li><span class="m">Loading…</span></li></ul>
-      <p class="note" id="pendNote"></p>
-    </section>
-
-    <section class="card trend">
-      <h2>Monthly spending (HKD)</h2>
-      <div class="chart"><svg id="trend" role="img" aria-label="Line chart of total spending in HKD by month"></svg><div class="tip hidden" id="tip"></div></div>
-      <p class="note" id="trendNote">Loading…</p>
-      <details><summary>Show as table</summary><table id="trendTable"></table></details>
-    </section>
-
     <div class="save"><button id="btnSave" type="submit">Add expense</button></div>
   </form>
+
+  <!-- past entries: pick a month, search, tap one to change or delete it -->
+  <section id="entries" class="hidden" aria-labelledby="tabList">
+    <div class="card">
+      <div class="monthNav">
+        <button type="button" class="iconBtn" id="mPrev" aria-label="Previous month">‹</button>
+        <b id="mLabel">—</b>
+        <button type="button" class="iconBtn" id="mNext" aria-label="Next month">›</button>
+      </div>
+      <label for="q">Search</label>
+      <input id="q" type="search" placeholder="Description, type, remark or amount" autocomplete="off">
+    </div>
+    <div class="card">
+      <p class="note" id="listNote" style="margin-top:0">Loading…</p>
+      <ul class="list" id="list"></ul>
+    </div>
+  </section>
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="done" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div class="sheet">
+    <div class="tick" id="doneTick">✓</div>
+    <h2 id="doneTitle">Expense added</h2>
+    <dl id="doneList"></dl>
+    <p class="note" id="doneNote"></p>
+    <button type="button" class="primary" id="doneOk">OK</button>
+  </div>
+</div>
 <div id="dropAll">Drop the receipt to read it</div>
 
+<!-- change an entry -->
+<div id="edit" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <form class="sheet form" id="editForm" autocomplete="off">
+    <h2 id="editTitle">Change expense</h2>
+    <p class="note" id="editWhere" style="margin:-4px 0 6px"></p>
+    <div class="amt">
+      <div><label for="e_cur">Currency</label><select id="e_cur"></select></div>
+      <div><label for="e_amt">Paid amount</label><input id="e_amt" type="number" inputmode="decimal" step="0.01" min="0" required></div>
+    </div>
+    <label for="e_desc">Description</label>
+    <input id="e_desc" list="descList" required>
+    <label for="e_type">Type</label>
+    <select id="e_type" required></select>
+    <label for="e_sub">Sub-Type</label>
+    <input id="e_sub" list="e_subList"><datalist id="e_subList"></datalist>
+    <label for="e_date">Expense date</label>
+    <input id="e_date" type="date" required>
+    <div class="angelRow">
+      <span id="e_angelLbl">Angel? (Y/N)</span>
+      <div class="seg" id="e_angel" role="group" aria-labelledby="e_angelLbl"><button type="button" class="chip" data-v="Y">Y</button><button type="button" class="chip" data-v="N">N</button></div>
+    </div>
+    <label for="e_remark">Remark</label>
+    <input id="e_remark">
+    <div class="angelRow">
+      <span id="e_unLbl">Unusual expense?</span>
+      <div class="seg seg3" id="e_un" role="group" aria-labelledby="e_unLbl"><button type="button" class="chip" data-u="">None</button><button type="button" class="chip" data-u="R">R</button><button type="button" class="chip" data-u="Y">Y</button></div>
+    </div>
+    <div class="btnRow"><button type="button" class="plain" id="editCancel">Cancel</button><button type="submit" class="primary" id="editSave">Save changes</button></div>
+    <div class="btnRow"><button type="button" class="danger" id="editDelete">Delete this expense</button></div>
+  </form>
+</div>
+
+<!-- confirm a delete -->
+<div id="confirm" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="sheet">
+    <div class="tick warn">!</div>
+    <h2 id="confirmTitle">Delete this expense?</h2>
+    <dl id="confirmList"></dl>
+    <p class="note" id="confirmNote"></p>
+    <div class="btnRow"><button type="button" class="plain" id="confirmNo">Keep it</button><button type="button" class="dangerFill" id="confirmYes">Delete</button></div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.30.0/lib/msal-browser.min.js"></script>
+<script src="common.js"></script>
 <script>
 {
-// ---------- settings ----------
-const SHARE_URL = 'https://1drv.ms/x/c/6f28595ea07e4130/IQCSHwqQNEfET5yM_uM2KONpAcJJegcpmGRQNRkVLpDm92M?e=DPDFIP';
-const FILE_NAME = 'PA Working File.xlsx';
-const SCOPES = ['Files.ReadWrite', 'User.Read'];
-const GRAPH = 'https://graph.microsoft.com/v1.0';
-const COLS = 'ABCDEFGHIJKLMNO'.split(''); // A Expense No ... O Angel?
 const QUICK = ['Bus + MTR','Lunch','Dinner','Breakfast','Bubble tea','Supermarket'];
-
-const $ = id => document.getElementById(id);
-const store = {
-  get(k, d){ try{ const v = localStorage.getItem('exp.'+k); return v==null ? d : JSON.parse(v) }catch{ return d } },
-  set(k, v){ try{ localStorage.setItem('exp.'+k, JSON.stringify(v)) }catch{} }
-};
-const toast = (msg, ms=2600) => { const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('show'), ms) };
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pad = n => String(n).padStart(2,'0');
-const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}` };
-const sheetFor = iso => iso.slice(0,7);                       // 2026-12-21 -> 2026-12
-const serial = iso => { const [y,m,d]=iso.split('-').map(Number); return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5) };
-const enc = s => encodeURIComponent(s).replace(/'/g, "''");
-
-// ---------- auth ----------
-const redirectUri = location.origin + location.pathname;
-$('redir').textContent = redirectUri;
-let pca, account;
-
-async function initAuth(){
-  const clientId = store.get('clientId', '');
-  if(!clientId){ $('setup').classList.remove('hidden'); return false }
-  pca = new msal.PublicClientApplication({
-    auth:{ clientId, authority:'https://login.microsoftonline.com/consumers', redirectUri },
-    cache:{ cacheLocation:'localStorage' }
-  });
-  await pca.initialize();
-  const res = await pca.handleRedirectPromise().catch(e => { $('signinErr').textContent = e.message; return null });
-  account = res?.account || pca.getAllAccounts()[0];
-  if(!account){ $('signin').classList.remove('hidden'); return false }
-  pca.setActiveAccount(account);
-  $('who').textContent = account.username;
-  $('btnOut').classList.remove('hidden');
-  return true;
-}
-async function token(){
-  try{ return (await pca.acquireTokenSilent({scopes:SCOPES, account})).accessToken }
-  catch(e){ await pca.acquireTokenRedirect({scopes:SCOPES, account}); throw e }
-}
-async function g(path, opt={}){
-  const t = await token();
-  for(let i=0;i<3;i++){
-    const r = await fetch(path.startsWith('http') ? path : GRAPH+path, {
-      ...opt, headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',...(opt.headers||{})}
-    });
-    if(r.status===504 || r.status===429 || r.status===503){ await new Promise(s=>setTimeout(s, 800*(i+1))); continue }
-    if(!r.ok){ let m=r.status+''; try{ m=(await r.json()).error?.message||m }catch{} throw new Error(m) }
-    return r.status===204 ? null : r.json();
-  }
-  throw new Error('Excel is busy, try again');
-}
-
-// ---------- workbook ----------
-let wb = store.get('wb', null);     // {drive, id}
-async function findWorkbook(){
-  if(wb) return wb;
-  try{
-    const b64 = btoa(unescape(encodeURIComponent(SHARE_URL))).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');
-    const it = await g(`/shares/u!${b64}/driveItem?$select=id,parentReference`);
-    wb = {drive: it.parentReference.driveId, id: it.id};
-  }catch{
-    const s = await g(`/me/drive/root/search(q='${enc(FILE_NAME)}')?$select=id,name,parentReference`);
-    const it = (s.value||[]).find(x => x.name === FILE_NAME);
-    if(!it) throw new Error('Could not find '+FILE_NAME+' in your OneDrive');
-    wb = {drive: it.parentReference.driveId, id: it.id};
-  }
-  store.set('wb', wb);
-  return wb;
-}
-const W = () => `/drives/${wb.drive}/items/${wb.id}/workbook`;
-const range = (sheet, addr) => `${W()}/worksheets('${enc(sheet)}')/range(address='${addr}')`;
-
-// last used row = last non-empty cell in column A
-async function lastRow(sheet){
-  const r = await g(range(sheet,'A1:A3000') + '?$select=values');
-  let last = 1;
-  r.values.forEach((v,i) => { if(String(v[0]).trim()!=='') last = i+1 });
-  return {last, colA: r.values.map(v => String(v[0]))};
-}
-
-// shift relative row refs (e.g. B31 -> B32, but not $A$66) for formulas copied from the row above
-function shift(f, from, to){
-  return f.split(/('[^']*'|"[^"]*")/).map((part,i) => i%2 ? part :
-    part.replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, (m,a,c,b,n) => (!b && +n===from) ? `${a}${c}${b}${to}` : m)
-  ).join('');
-}
-
 // ---------- lists from the workbook ----------
 async function loadLists(){
   const cached = store.get('lists', null);
@@ -339,6 +203,7 @@ function fillLists({types, curr}){
   if(keepT) $('type').value = keepT;
   $('currency').value = curr.includes(keepC) ? keepC : (curr.includes('HKD') ? 'HKD' : curr[0]);
 }
+
 
 // ---------- learning: Description -> Type / Sub-Type ----------
 // Each month's entries are kept separately (re-reading a month never double-counts) and then combined:
@@ -400,15 +265,6 @@ function predict(desc){
   return {t, s, exact:false, label:from[c].label};
 }
 
-async function sheetNames(){
-  let names = store.get('sheetNames', null);
-  if(!names || Date.now() - (names.t||0) > 6*36e5){
-    const r = await g(`${W()}/worksheets?$select=name`);
-    names = {t: Date.now(), list: r.value.map(w => w.name)};
-    store.set('sheetNames', names);
-  }
-  return names.list;
-}
 // read the last 12 monthly sheets once a day so the app knows your usual descriptions from the start
 async function learnHistory(){
   await findWorkbook();
@@ -439,191 +295,6 @@ function fillSubs(){
   const t = $('type').value, subs = Object.entries(index().sub[t]||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
   $('subList').innerHTML = subs.map(s=>`<option value="${esc(s)}">`).join('');
   $('subChips').innerHTML = subs.slice(0,6).map(s=>`<button type="button" class="chip${s===$('subtype').value?' on':''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
-}
-
-// ---------- recent list ----------
-function showRecent(rows, sheet){
-  const pending = store.get('queue', []);
-  const [y,m] = sheet.split('-').map(Number);
-  $('recentTitle').textContent = `Top 10 expenses · ${new Date(y, m-1, 1).toLocaleDateString('en-AU', {month:'short', year:'numeric'})}`;
-  const day = v => { const n = Number(v); if(!n) return String(v); const d = new Date(Date.UTC(1899,11,30) + n*864e5);
-    return d.toLocaleDateString('en-AU', {day:'numeric', month:'short', weekday:'short', timeZone:'UTC'}) };
-  const hkd = v => { const n = typeof v==='number' ? v : parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0 };
-  // biggest first by Amount (HKD), column G; the paid amount is shown too when it wasn't in HKD
-  const top = rows.map(v => ({v, g: hkd(v[6])})).filter(x => x.g > 0).sort((a,b) => b.g - a.g).slice(0, 10);
-  const items = top.map(({v,g},i) => `<li><span class="d">${i+1}. ${esc(v[9])}</span><span class="a">HKD ${esc(money(g))}</span><span class="m">${esc(day(v[7]))} · ${esc(v[10])} / ${esc(v[11])}</span><span class="m">${v[1] && v[1]!=='HKD' ? esc(v[1])+' '+esc(money(Number(v[2])||0)) : ''}</span></li>`);
-  const p = pending.filter(e => sheetFor(e.date)===sheet).map(e => `<li><span class="d">${esc(e.desc)}</span><span class="a pend">${esc(e.cur)} ${esc(money(Number(e.amt)||0))}</span><span class="m pend">Waiting to sync · ${esc(e.date)}</span><span></span></li>`);
-  $('recent').innerHTML = (p.concat(items).join('')) || '<li><span class="m">No entries yet this month</span></li>';
-  $('pendNote').textContent = pending.length ? `${pending.length} not yet in Excel — they'll be added when you're back online.` : '';
-}
-
-// month total = sum of column G "Amount (HKD)" on that month's sheet
-const money = n => n.toLocaleString('en-HK', {minimumFractionDigits:2, maximumFractionDigits:2});
-const usd = n => '$' + money(n);
-const numG = v => { const n = typeof v==='number' ? v : parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0 };
-const rowsBySheet = {};                                    // rows last read for each month sheet
-function showTotal(rows, sheet){
-  rowsBySheet[sheet] = rows;
-  const [y,m] = sheet.split('-').map(Number);
-  const label = new Date(y, m-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
-  const total = rows.reduce((s,v) => s + numG(v[6]), 0);
-  $('totalTitle').textContent = `${label} · in HKD`;
-  $('totalAmt').textContent = usd(total);
-  $('totalCount').textContent = `${rows.length} entr${rows.length===1?'y':'ies'}`;
-  showDays().catch(() => {});
-  const pend = store.get('queue', []).filter(e => sheetFor(e.date)===sheet);
-  $('totalPend').textContent = pend.length ? `Not including ${pend.length} expense${pend.length>1?'s':''} waiting to sync.` : '';
-}
-
-// today and yesterday totals (yesterday can be in last month's sheet)
-async function showDays(){
-  const t = todayISO(), d = new Date(t+'T00:00'); d.setDate(d.getDate()-1);
-  const yd = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  const dayTotal = async iso => {
-    const sh = sheetFor(iso);
-    if(!rowsBySheet[sh]){
-      try{ const r = await g(range(sh, 'A2:O1500') + '?$select=values'); rowsBySheet[sh] = r.values.filter(v => String(v[0]).trim()) }
-      catch{ rowsBySheet[sh] = [] }
-    }
-    const s = serial(iso);
-    return rowsBySheet[sh].filter(v => Number(v[7])===s).reduce((a,v) => a + numG(v[6]), 0);
-  };
-  $('tToday').textContent = usd(await dayTotal(t));
-  $('tYest').textContent = usd(await dayTotal(yd));
-}
-
-// ---------- monthly trend: total of column G on each YYYY-MM sheet, last 12 months ----------
-let trendData = [];
-const sumG = vals => vals.filter(v => String(v[0]).trim()).reduce((s,v) => {
-  const n = typeof v[6]==='number' ? v[6] : parseFloat(String(v[6]).replace(/,/g,'')); return s + (isFinite(n) ? n : 0) }, 0);
-
-async function loadTrend(sheet, currentTotal){
-  await findWorkbook();
-  const names = {list: await sheetNames()};
-  const now = sheetFor(todayISO()), thisYear = now.slice(0,4);
-  const yr = +sheet.slice(0,4), mo = +sheet.slice(5);
-  // the 12 months ending with the month being viewed
-  const window12 = Array.from({length:12}, (_,i) => { const d = new Date(yr, mo-12+i, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}` });
-
-  // 1) monthly totals from the yearly sheets ("2025", "2026"): the "Total Expense" row under the YYYY-MM headers
-  const totals = {};
-  const years = [...new Set([window12[0].slice(0,4), sheet.slice(0,4), thisYear])].filter(y => names.list.includes(y));
-  const ycache = store.get('yearTotals', {});
-  for(const y of years){
-    const c = ycache[y];
-    if(c && Date.now()-c.t < 6e5){ Object.assign(totals, c.map); continue }
-    try{
-      const r = await g(range(y, 'A1:Z60') + '?$select=text,values');
-      const map = {}, hdr = r.text.find(row => row.filter(t => /^\d{4}-\d{2}$/.test(String(t).trim())).length >= 3);
-      const tot = r.values.findIndex(row => /^total expense$/i.test(String(row[0]).trim()));
-      if(hdr && tot >= 0) hdr.forEach((t,ci) => { const m = String(t).trim(), v = r.values[tot][ci];
-        if(/^\d{4}-\d{2}$/.test(m) && typeof v==='number') map[m] = v });
-      ycache[y] = {t: Date.now(), map}; Object.assign(totals, map);
-    }catch{ /* no yearly sheet: fall back to monthly sheets */ }
-  }
-  store.set('yearTotals', ycache);
-
-  // 2) any month still missing but with its own YYYY-MM sheet: add up column G there
-  const cache = store.get('monthTotals', {});
-  const need = new Set(window12.concat(Array.from({length:+now.slice(5)-1}, (_,i) => `${thisYear}-${pad(i+1)}`)));
-  for(const m of need){
-    if(m in totals || !names.list.includes(m) || m===sheet) continue;
-    const c = cache[m];
-    if(c && Date.now()-c.t < 864e5){ totals[m] = c.v; continue }
-    try{ const r = await g(range(m, 'A2:G2000') + '?$select=values'); const v = sumG(r.values); cache[m] = {v, t: Date.now()}; totals[m] = v }catch{}
-  }
-  store.set('monthTotals', cache);
-  if(currentTotal!=null) totals[sheet] = currentTotal;          // the month on screen is always live
-
-  trendData = window12.filter(m => m in totals && m <= now).map(m => ({m, v: totals[m]}));
-  // average: this calendar year, January up to last month
-  const done = Object.keys(totals).filter(m => m.startsWith(thisYear) && m < now).sort();
-  avgInfo = {months: done, avg: done.length ? done.reduce((s,m) => s + totals[m], 0) / done.length : null};
-  const ytdMonths = Object.keys(totals).filter(m => m.startsWith(thisYear) && m <= now);
-  ytdInfo = {year: thisYear, v: ytdMonths.length ? ytdMonths.reduce((s,m) => s + totals[m], 0) : null};
-  drawTrend(); showYear();
-}
-let avgInfo = {months: [], avg: null}, ytdInfo = {year: '', v: null};
-function showYear(){
-  const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
-  const a = avgInfo.months;
-  $('tYtd').textContent = ytdInfo.v==null ? '—' : usd(ytdInfo.v);
-  $('ytdLabel').textContent = ytdInfo.year ? `Year to date · ${ytdInfo.year}` : 'Year to date';
-  $('tAvg').textContent = avgInfo.avg==null ? '—' : usd(avgInfo.avg);
-  $('avgLabel').textContent = a.length ? `Monthly avg · ${a.length>1 ? mmm(a[0])+'–'+mmm(a[a.length-1]) : mmm(a[0])}` : 'Monthly avg';
-}
-
-function drawTrend(){
-  const svg = $('trend'), W0 = svg.clientWidth || 320, H = 220, d = trendData;
-  const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
-  const full = m => new Date(+m.slice(0,4), +m.slice(5)-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
-  const k = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(n>=1e4?0:1)+'k' : Math.round(n)+'';
-  $('trendTable').innerHTML = d.map(x => `<tr><td>${esc(full(x.m))}</td><td>HKD ${esc(money(x.v))}</td></tr>`).join('');
-  $('trendNote').textContent = d.length ? 'Monthly totals from the "Total Expense" row of your yearly sheet; this month is live.' : 'No monthly totals found.';
-  if(!d.length){ svg.innerHTML=''; return }
-  const L = 54, R = 16, T = 26, B = 26, pw = W0-L-R, ph = H-T-B;
-  // round axis steps: 1, 2, 2.5 or 5 × 10^n
-  const raw = Math.max(...d.map(x=>x.v), 1), mag = Math.pow(10, Math.floor(Math.log10(raw/4)));
-  const step = [1,2,2.5,5,10].map(s=>s*mag).find(s => s*4 >= raw) || 10*mag;
-  const nT = Math.ceil(raw/step), max = nT*step;
-  const x = i => L + (d.length===1 ? pw/2 : pw*i/(d.length-1)), y = v => T + ph - ph*v/max;
-  const ticks = Array.from({length:nT+1}, (_,i) => i*step);
-  const every = Math.ceil(d.length / Math.max(1, Math.floor(pw/38)));
-  const hi = d.reduce((b,p,i) => p.v>d[b].v ? i : b, 0), last = d.length-1;
-  // a $K label on every point: above peaks, below dips, so labels stay off the line
-  const gap = d.length>1 ? pw/(d.length-1) : pw;
-  const dk = v => '$' + (v/1e3).toFixed(gap>=46 || v<1e4 ? 1 : 0) + 'K';
-  // peaks keep their label above, dips below; points on a slope can move if labels would touch
-  const kind = d.map((p,i) => { const a = d[i-1]?.v, b = d[i+1]?.v;
-    if(i===hi) return 'peak';
-    if((a==null||a<=p.v) && (b==null||b<=p.v)) return 'peak';
-    if((a==null||a>=p.v) && (b==null||b>=p.v)) return 'dip';
-    return 'slope' });
-  const side = d.map((p,i) => kind[i]==='dip' ? 1 : kind[i]==='peak' ? -1 : (p.v < ((d[i-1].v + d[i+1].v)/2) ? 1 : -1)); // 1 below, -1 above
-  const at = (i,s) => s>0 ? Math.min(y(d[i].v)+20, T+ph-4) : Math.max(y(d[i].v)-10, 12);
-  const wide = 8 * Math.max(...d.map(p => dk(p.v).length));       // rough label width in px
-  const vis = d.map(() => true);
-  const clash = (i,j) => vis[i] && vis[j] && side[i]===side[j] && gap*Math.abs(i-j) < wide + 4 && Math.abs(at(i,side[i]) - at(j,side[j])) < 15;
-  for(let i=1;i<d.length;i++){
-    if(!clash(i,i-1)) continue;
-    const mv = kind[i]==='slope' ? i : kind[i-1]==='slope' ? i-1 : null;   // move the label on a slope
-    if(mv==null) continue;
-    side[mv] = -side[mv];
-    if(clash(i,i-1) || (mv>0 && clash(mv,mv-1)) || (mv<last && clash(mv,mv+1))) vis[mv] = mv===last;  // still crowded: drop it
-  }
-  const ly = i => at(i, side[i]);
-  const labelAt = d.map((_,i) => i).filter(i => vis[i]);
-  svg.setAttribute('viewBox', `0 0 ${W0} ${H}`);
-  svg.innerHTML =
-    ticks.map(t => `<line class="grid" x1="${L}" x2="${W0-R}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L-6}" y="${y(t)+4}" text-anchor="end">${t ? '$'+k(t).toUpperCase() : '0'}</text>`).join('') +
-    d.map((p,i) => ((i%every===0 && last-i>=every) || i===last) ? `<text class="ax" x="${x(i)}" y="${H-6}" text-anchor="middle">${esc(mmm(p.m))}</text>` : '').join('') +
-    `<path class="ln" d="${d.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)).join('')}"/>` +
-    `<line class="cross hidden" id="cross" y1="${T}" y2="${T+ph}"/>` +
-    d.map((p,i) => `<circle class="pt${i===last?' now':''}" cx="${x(i)}" cy="${y(p.v)}" r="5"/>`).join('') +
-    labelAt.map(i => `<text class="lab" x="${Math.min(Math.max(x(i), L+20), W0-R-16)}" y="${ly(i)}" text-anchor="middle">${dk(d[i].v)}</text>`).join('');
-  // hover / tap: nearest month
-  const tip = $('tip'), cross = svg.querySelector('#cross');
-  const show = ev => {
-    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W0 / r.width;
-    let i = 0; d.forEach((_,j) => { if(Math.abs(x(j)-px) < Math.abs(x(i)-px)) i = j });
-    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.classList.remove('hidden');
-    tip.innerHTML = `${esc(full(d[i].m))} · <b>HKD ${esc(money(d[i].v))}</b>`;
-    tip.style.left = Math.min(Math.max(x(i)*r.width/W0, 90), r.width-90) + 'px'; tip.classList.remove('hidden');
-  };
-  const hide = () => { tip.classList.add('hidden'); cross.classList.add('hidden') };
-  svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = hide;
-}
-new ResizeObserver(() => trendData.length && drawTrend()).observe($('trend'));
-
-async function refresh(){
-  const sheet = sheetFor($('date').value || todayISO());
-  $('sheetTag').textContent = 'Sheet ' + sheet;
-  const rows = await learn(sheet);
-  fillDescList(); fillSubs();
-  const filled = rows.filter(v=>String(v[0]).trim());
-  showTotal(filled, sheet);
-  showRecent(filled, sheet);
-  loadTrend(sheet, sumG(filled)).catch(e => { $('trendNote').textContent = 'Could not load the monthly chart: ' + e.message });
 }
 
 // ---------- write one expense ----------
@@ -660,8 +331,17 @@ async function append(e){
   const body = {formulas:[formulas]};
   if(nf.length===15){ nf[7] = nf[7] && nf[7]!=='General' ? nf[7] : 'dd-mmm-yy'; body.numberFormat=[nf] }
   else body.numberFormat=[COLS.map(c => c==='H' ? 'dd-mmm-yy' : (c==='C'||c==='E'||c==='G') ? '#,##0.00' : 'General')];
-  await g(range(sheet, `A${row}:O${row}`), {method:'PATCH', body:JSON.stringify(body)});
-  return {sheet, row, no};
+  const w = await g(range(sheet, `A${row}:O${row}`), {method:'PATCH', body:JSON.stringify(body)});
+  const hkd = numG(w?.values?.[0]?.[6]) || (e.cur==='HKD' ? +e.amt : null);
+
+  // keep the sheet in Expense No order (smallest first); headers stay in row 1
+  let at = row, sorted = false;
+  try{
+    await g(range(sheet, `A1:O${row}`) + '/sort/apply', {method:'POST', body:JSON.stringify({fields:[{key:0, ascending:true}], hasHeaders:true})});
+    sorted = true;
+    at = 2 + colA.slice(1).filter(a => String(a).trim() && +a < +no).length;   // where the new row ended up
+  }catch{ /* not sorted: the row stays at the bottom */ }
+  return {sheet, row: at, no, hkd, sorted};
 }
 
 async function flush(){
@@ -687,87 +367,209 @@ function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createE
 async function getWorker(){
   if(worker) return worker;
   if(!self.Tesseract) await loadScript(TESS);
-  worker = await Tesseract.createWorker(['eng','chi_tra'], 1, {logger: m => {
+  worker = await Tesseract.createWorker(['eng','chi_tra','chi_sim'], 1, {logger: m => {
     const p = m.status==='recognizing text' ? 30 + m.progress*70 : Math.min(30, (m.progress||0)*30);
     $('scanProg').style.width = p.toFixed(0)+'%';
     $('scanLabel').textContent = m.status==='recognizing text' ? 'Reading receipt…' : 'Preparing scanner…';
   }});
+  await worker.setParameters({tessedit_pageseg_mode: '6', preserve_interword_spaces: '1'});   // read as one block of lines
   return worker;
 }
 
-// shrink, grey and boost contrast so text reads better
-function prep(file){
+// Receipt photo cleanup, done on the phone before reading the text:
+// 1) find the receipt (bright paper) and crop away the table around it
+// 2) straighten small tilts
+// 3) scale so the text is a size the reader handles well
+// 4) even out shadows and light falloff, then boost contrast
+function loadImg(file){
   return new Promise((ok,no) => {
     const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, 2000/Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth*k); c.height = Math.round(img.naturalHeight*k);
-      const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
-      const d = x.getImageData(0,0,c.width,c.height), p = d.data;
-      let lo=255, hi=0; const g = new Uint8ClampedArray(p.length/4);
-      for(let i=0,j=0;i<p.length;i+=4,j++){ const v=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)|0; g[j]=v; if(v<lo)lo=v; if(v>hi)hi=v }
-      const sc = 255/Math.max(1, hi-lo);
-      for(let i=0,j=0;i<p.length;i+=4,j++){ const v=(g[j]-lo)*sc; p[i]=p[i+1]=p[i+2]=v }
-      x.putImageData(d,0,0);
-      $('scanImg').src = url;
-      ok(c);
-    };
+    img.onload = () => ok({img, url});
     img.onerror = () => no(new Error('Could not open that photo'));
     img.src = url;
   });
 }
+function grayOf(src, w, h){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(src, 0, 0, w, h);
+  const p = x.getImageData(0,0,w,h).data, g = new Uint8ClampedArray(w*h);
+  for(let i=0,j=0;j<g.length;i+=4,j++) g[j] = (p[i]*.3 + p[i+1]*.59 + p[i+2]*.11) | 0;
+  return g;
+}
+function otsu(g){
+  const hist = new Array(256).fill(0); for(const v of g) hist[v]++;
+  let sum = 0; for(let i=0;i<256;i++) sum += i*hist[i];
+  let sB=0, wB=0, best=0, th=128;
+  for(let t=0;t<256;t++){ wB += hist[t]; if(!wB) continue; const wF = g.length-wB; if(!wF) break;
+    sB += t*hist[t]; const mB = sB/wB, mF = (sum-sB)/wF, v = wB*wF*(mB-mF)**2; if(v>best){ best=v; th=t } }
+  return th;
+}
+// largest bright blob on a small copy = the receipt; returns its box as fractions of the photo
+function findPaper(img){
+  const k = 400/Math.max(img.naturalWidth, img.naturalHeight), w = Math.max(1, Math.round(img.naturalWidth*k)), h = Math.max(1, Math.round(img.naturalHeight*k));
+  const g = grayOf(img, w, h), th = otsu(g), seen = new Uint8Array(w*h);
+  let bestBox = null, bestN = 0;
+  for(let s=0;s<g.length;s++){
+    if(seen[s] || g[s] <= th) continue;
+    let n=0, x0=w, y0=h, x1=0, y1=0; const st=[s]; seen[s]=1;
+    while(st.length){ const q = st.pop(), x = q%w, y = (q/w)|0; n++;
+      if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
+      for(const r of [q-1,q+1,q-w,q+w]){ if(r<0||r>=g.length||seen[r]) continue; if((r===q-1&&x===0)||(r===q+1&&x===w-1)) continue; if(g[r]>th){ seen[r]=1; st.push(r) } } }
+    if(n>bestN){ bestN=n; bestBox=[x0,y0,x1,y1] }
+  }
+  // only crop when the bright area is a clear, reasonably sized region (otherwise it's a screenshot or a close-up)
+  if(!bestBox || bestN < w*h*0.04 || bestN > w*h*0.92) return null;
+  const m = 0.02, [x0,y0,x1,y1] = bestBox;
+  return {x: Math.max(0, x0/w - m), y: Math.max(0, y0/h - m), w: Math.min(1, (x1-x0+1)/w + 2*m), h: Math.min(1, (y1-y0+1)/h + 2*m)};
+}
+// try small rotations and keep the one where text rows line up best
+function findTilt(canvas){
+  const k = 500/Math.max(canvas.width, canvas.height), w = Math.round(canvas.width*k), h = Math.round(canvas.height*k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently:true});
+  let best = 0, bestScore = -1;
+  for(let a=-10; a<=10; a+=1){
+    x.setTransform(1,0,0,1,0,0); x.fillStyle='#fff'; x.fillRect(0,0,w,h);
+    x.translate(w/2,h/2); x.rotate(a*Math.PI/180); x.drawImage(canvas, -w/2, -h/2, w, h);
+    const p = x.getImageData(0,0,w,h).data; let mean=0; const rows = new Float64Array(h);
+    for(let y=0;y<h;y++){ let s=0; for(let i=y*w*4;i<(y+1)*w*4;i+=4) s += 255 - p[i]; rows[y]=s; mean+=s }
+    mean/=h; let v=0; for(const r of rows) v+=(r-mean)**2;
+    if(v>bestScore){ bestScore=v; best=a }
+  }
+  return best;
+}
+async function prep(file){
+  const CFG = {width:1100, hi:0.9, norm:true};   // settings that scored best on test receipts
+  const {img, url} = await loadImg(file);
+  const box = findPaper(img) || {x:0,y:0,w:1,h:1};
+  const sx = box.x*img.naturalWidth, sy = box.y*img.naturalHeight, sw = box.w*img.naturalWidth, sh = box.h*img.naturalHeight;
+  // aim for receipt text about 30–40 px tall: scale the receipt to ~1500 px wide (never above 2600 px tall)
+  const k = Math.min(CFG.width/sw, 2600/sh, 3);
+  let c = document.createElement('canvas'); c.width = Math.round(sw*k); c.height = Math.round(sh*k);
+  let x = c.getContext('2d', {willReadFrequently:true}); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
+  x.imageSmoothingQuality = 'high'; x.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const tilt = findTilt(c);
+  if(tilt){
+    const r = document.createElement('canvas'), a = tilt*Math.PI/180;
+    r.width = Math.round(Math.abs(c.width*Math.cos(a)) + Math.abs(c.height*Math.sin(a)));
+    r.height = Math.round(Math.abs(c.width*Math.sin(a)) + Math.abs(c.height*Math.cos(a)));
+    const rx = r.getContext('2d', {willReadFrequently:true}); rx.fillStyle='#fff'; rx.fillRect(0,0,r.width,r.height);
+    rx.translate(r.width/2, r.height/2); rx.rotate(a); rx.drawImage(c, -c.width/2, -c.height/2);
+    c = r; x = rx; x.setTransform(1,0,0,1,0,0);
+  }
+  // even out lighting: divide by a heavily blurred copy (the paper's own brightness), then stretch contrast
+  const W = c.width, H = c.height, d = x.getImageData(0,0,W,H), p = d.data, g = new Float32Array(W*H);
+  for(let i=0,j=0;j<g.length;i+=4,j++) g[j] = p[i]*.3 + p[i+1]*.59 + p[i+2]*.11;
+  const I = new Float64Array((W+1)*(H+1));
+  for(let y=0;y<H;y++){ let row=0; for(let xx=0;xx<W;xx++){ row += g[y*W+xx]; I[(y+1)*(W+1)+xx+1] = I[y*(W+1)+xx+1] + row } }
+  const R = Math.max(8, Math.round(Math.min(W,H)/30));
+  const out = new Float32Array(W*H); let lo=255, hi=0;
+  for(let y=0;y<H;y++){ const y0=Math.max(0,y-R), y1=Math.min(H,y+R+1);
+    for(let xx=0;xx<W;xx++){ const x0=Math.max(0,xx-R), x1=Math.min(W,xx+R+1);
+      const mean = (I[y1*(W+1)+x1] - I[y0*(W+1)+x1] - I[y1*(W+1)+x0] + I[y0*(W+1)+x0]) / ((y1-y0)*(x1-x0));
+      const v = CFG.norm ? Math.min(255, 255 * g[y*W+xx] / Math.max(mean*1.08, 1)) : g[y*W+xx]; out[y*W+xx] = v; } }
+  const sorted = Float32Array.from(out).sort(); lo = sorted[Math.floor(sorted.length*0.01)]; hi = sorted[Math.floor(sorted.length*CFG.hi)];
+  const sc = 255/Math.max(1, hi-lo);
+  for(let i=0,j=0;j<out.length;i+=4,j++){ const v = Math.max(0, Math.min(255, (out[j]-lo)*sc)); p[i]=p[i+1]=p[i+2]=v }
+  x.putImageData(d,0,0);
+  return {canvas: c, url};
+}
 
-function parseReceipt(text, currs, today){
-  const out = {};
+// tidy what the reader returns: join Chinese characters it split with spaces, drop stray marks at line ends,
+// and fix letters it mistook for digits inside amounts (O -> 0, l/I -> 1)
+function cleanOcr(text){
+  return text.split(/\n/).map(l => l
+      .replace(/([\p{Script=Han}])[ \t]+(?=[\p{Script=Han}])/gu, '$1')
+      .replace(/^[\s|｜!¦:;'"“”‘’`~_=§©®°•»«\-—]+|[\s|｜!¦:;'"“”‘’`~_=§©®°•»«—]+$/g, '')
+      .replace(/(\d)\s*[.,，]\s*([0-9OoIl]{2})(?![\dA-Za-z])/g, (m,a,b) => a + '.' + b.replace(/[Oo]/g,'0').replace(/[Il]/g,'1'))
+      .replace(/([0-9])[Oo](?=[0-9.,])/g, '$10')
+    ).join('\n');
+}
+const SIMP = /[实应优总额谢时间宝纸鸡铁单号码费门这们为个来说员发货价钱买卖东车会员积]/gu;
+const TRAD = /[實應優總額謝時間寶紙雞鐵單號碼費門這們為個來說員發貨價錢買賣東車會員積]/gu;
+
+function parseReceipt(raw, currs, today){
+  const text = cleanOcr(raw), out = {};
   const lines = text.split(/\n/).map(l => l.replace(/\s+/g,' ').trim()).filter(Boolean);
   const amtRe = /(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\s?[.,]\s?(\d{2})(?![\d])/g;
   const amts = l => [...l.matchAll(amtRe)].map(m => +(m[1].replace(/,/g,'')+'.'+m[2])).filter(n => n>0 && n<1e6);
-  const skip = /remaining|餘額|余額|余额|change|找[續贖赎续]|cash|現金|现金|tender|收款|discount|折扣|saving|qty|數量|card no|卡號|tel|電話/i;
-  const kw = [[/grand\s*total|總計|总计|總額|總數|合計|合计|應付|應收|实付|實付|amount\s*due|total\s*due|balance\s*due|net\s*total|total\s*amount|to\s*pay/i,3],
-              [/\btotal\b|總|共/i,2],[/sub\s*-?\s*total|小計|小计/i,1]];
+  const skip = /remaining|餘額|余額|余额|change|找[續贖赎续零]|cash|現金|现金|tender|收款|discount|折扣|优惠|優惠|saving|qty|數量|card no|卡號|tel|電話|gst|tax|vat|稅|税/i;
+  const kw = [[/grand\s*total|總計|总计|總額|总额|總數|合計|合计|應付|应付|應收|应收|实付|實付|實收|实收|amount\s*due|total\s*due|balance\s*due|net\s*total|total\s*amount|to\s*pay/i,3],
+              [/\btotal\b|總|总|共/i,2],[/sub\s*-?\s*total|小計|小计/i,1]];
   let best = null;
   lines.forEach((l,i) => {
     const w = kw.find(([re]) => re.test(l))?.[1];
     if(!w || (skip.test(l) && w<3)) return;
-    if(/sub\s*-?\s*total|小計|小计/i.test(l) && w>1 && !/grand/i.test(l)) return;
-    let a = amts(l); if(!a.length && lines[i+1]) a = amts(lines[i+1]);
+    if(/sub\s*-?\s*total|小計|小计|商品/i.test(l) && w>1 && !/grand/i.test(l)) return;
+    let a = amts(l); if(!a.length && lines[i+1] && !skip.test(lines[i+1])) a = amts(lines[i+1]);
     if(!a.length) return;
     const v = Math.max(...a);
     if(!best || w>best.w || (w===best.w && i>best.i)) best = {w,i,v};
   });
-  if(best) out.amount = best.v;
-  else { const all = lines.filter(l=>!skip.test(l)).flatMap(amts); if(all.length) out.amount = Math.max(...all) }
-
-  // currency
-  const cur = [[/HK\s?\$|HKD|港幣|港币/i,'HKD'],[/A\s?\$|AUD/,'AUD'],[/US\s?\$|USD/,'USD'],[/S\s?\$|SGD/,'SGP'],[/JPY|円/,'JPN'],[/RMB|CNY|人民幣|人民币|[¥￥]/,'RMB']]
-    .find(([re]) => re.test(text));
-  if(cur && currs.includes(cur[1])) out.cur = cur[1];
-
-  // date: day-first like HK and Australia; only accept dates in the last 120 days
-  const t0 = new Date(today+'T00:00'), ok = (y,m,d) => {
-    if(y<100) y+=2000; if(!(m>=1&&m<=12&&d>=1&&d<=31)) return null;
-    const dt = new Date(y,m-1,d); if(dt.getMonth()!==m-1) return null;
-    const diff = (t0-dt)/864e5; return diff>=-1 && diff<=120 ? `${y}-${pad(m)}-${pad(d)}` : null;
-  };
-  for(const l of lines){
-    let m, r = null;
-    if((m = l.match(/(20\d{2})\s?[年\-\/.]\s?(\d{1,2})\s?[月\-\/.]\s?(\d{1,2})/))) r = ok(+m[1],+m[2],+m[3]);
-    else if((m = l.match(/(?<!\d)(\d{1,2})[\-\/.](\d{1,2})[\-\/.](\d{2}|\d{4})(?!\d)/))) r = ok(+m[3],+m[2],+m[1]) || ok(+m[3],+m[1],+m[2]);
-    else if((m = l.match(/(?<!\d)(\d{1,2})[\s\-]?(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s\-,]*(\d{2,4})/i))) r = ok(+m[3],MON[m[2].toLowerCase()],+m[1]);
-    else if((m = l.match(/(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s(\d{1,2}),?\s(\d{4})/i))) r = ok(+m[3],MON[m[1].toLowerCase()],+m[2]);
-    if(r){ out.date = r; break }
+  if(best){
+    out.amount = best.v;
+    const s4 = String(best.v);
+    if(/^4\d/.test(s4) && lines.flatMap(amts).includes(+s4.slice(1))) out.amount = +s4.slice(1);
   }
+  else {
+    // no "total" line: an amount written with a currency sign, else the largest amount not next to cash/change lines
+    const sym = lines.filter(l => !skip.test(l)).flatMap(l => /HK\s?\$|A\s?\$|US\s?\$|[¥￥$]/.test(l) ? amts(l) : []);
+    const all = lines.filter((l,i) => !skip.test(l) && !(lines[i+1] && skip.test(lines[i+1]) && !/[\p{L}]{2}/u.test(l))).flatMap(amts);
+    if(sym.length) out.amount = Math.max(...sym); else if(all.length) out.amount = Math.max(...all);
+  }
+
+  // currency: symbols and codes, allowing for common misreads (¥ read as y, AUD as Aup)
+  const cur = [[/HK\s?\$|HKD|港幣|港币/i,'HKD'],[/\bA\s?\$|\bA[UVW][DPO0W]?\b(?=\s*\d)|\bAU[DPO0]\b/i,'AUD'],[/US\s?\$|\bUSD\b/i,'USD'],[/\bS\s?\$|\bSGD\b/i,'SGP'],[/JPY|円/,'JPN'],
+               [/RMB|CNY|人民幣|人民币|[¥￥]|(?:^|\s|-)[yY]\s?\d+[.,]\d{2}/m,'RMB']].find(([re]) => re.test(text));
+  if(cur) out.cur = cur[1];
+  else if(/\bABN\b|\bGST\b|EFTPOS|AUSTRALIA|\b(NSW|VIC|QLD|ACT|TAS)\b|\bPTY\b/i.test(text)) out.cur = 'AUD';  // Australian receipt (often just $)
+  else if((text.match(SIMP)||[]).length >= 2 && (text.match(SIMP)||[]).length > (text.match(TRAD)||[]).length) out.cur = 'RMB';   // simplified Chinese receipt
+  if(out.cur && !currs.includes(out.cur)) delete out.cur;
+
+  // date: day-first like HK and Australia, within the last 120 days. A misread year (2626, 5026) is
+  // replaced by this year, or last year if that would put the date in the future.
+  const t0 = new Date(today+'T00:00'), Y = t0.getFullYear();
+  const fit = (y,m,d) => {
+    if(!(m>=1&&m<=12&&d>=1&&d<=31)) return null;
+    const one = yy => { const dt = new Date(yy,m-1,d); if(dt.getMonth()!==m-1) return null;
+      const diff = (t0-dt)/864e5; return diff>=-1 && diff<=120 ? `${yy}-${pad(m)}-${pad(d)}` : null };
+    if(y<100) y += 2000;
+    return one(y) || one(Y) || one(Y-1);
+  };
+  const MONF = {pec:'dec',bec:'dec',dcc:'dec','0ct':'oct',ocl:'oct',n0v:'nov',jau:'jan',jun:'jun',ju1:'jul',au9:'aug',s3p:'sep'};
+  const fixMon = l => l.replace(/(?<=\d\s?)(pec|bec|dcc|0ct|ocl|n0v|jau|ju1|au9|s3p)(?=[a-z]*\s?\d)/gi, m => MONF[m.toLowerCase()] || m);
+  const tries = [
+    [/(\d{4})\s?[年\-\/.]\s?(\d{1,2})\s?[月\-\/.]\s?(\d{1,2})/, m => fit(+m[1],+m[2],+m[3])],
+    [/(?<!\d)(\d{1,2})\s?[\-\/.]\s?(\d{1,2})\s?[\-\/.]\s?(\d{4}|\d{2})(?!\d)/, m => fit(+m[3],+m[2],+m[1]) || fit(+m[3],+m[1],+m[2])],
+    [/(?<!\d)(\d{1,2})[\s\-]?(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s\-,]*(\d{2,4})/i, m => fit(+m[3],MON[m[2].toLowerCase()],+m[1])],
+    [/(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s(\d{1,2}),?\s(\d{4})/i, m => fit(+m[3],MON[m[1].toLowerCase()],+m[2])],
+    [/(?<!\d)(\d{1,2})\s?[月\/]\s?(\d{1,2})\s?日/, m => fit(Y,+m[1],+m[2])],
+    [/(20\d\d)[4年](1[0-2]|0?[1-9])[5月]([12]\d|3[01]|0?[1-9])(?!\d)/, m => fit(+m[1],+m[2],+m[3])],     // 年/月 misread as 4/5
+  ];
+  outer: for(const [re,f] of tries) for(const l0 of lines){ const l = fixMon(l0), m = l.match(re); const r = m && f(m); if(r){ out.date = r; break outer } }
 
   // time of purchase, for guessing the meal
   const tm = text.match(/(?<!\d)([01]?\d|2[0-3])[:：]([0-5]\d)(?!\d)/);
   if(tm) out.hour = +tm[1] + tm[2]/60;
 
-  // shop name: first wordy line near the top
-  const bad = /receipt|invoice|tel|fax|電話|www|http|date|日期|table|檯|枱|收據|收据|發票|发票|order|單號|单号|no\.|#/i;
-  for(const l of lines.slice(0,5)){
-    const letters = (l.match(/[\p{L}]/gu)||[]).length;
-    if(letters>=2 && letters/l.length>=.5 && !bad.test(l)){ out.shop = l.slice(0,40); break }
-  }
+  // shop name: score the top lines. Shop names are usually in capitals or Chinese, or contain words like
+  // Restaurant / Cafe / 超市; slogans and addresses are skipped.
+  const bad = /receipt|invoice|tel|fax|phone|電話|电话|www|http|date|日期|table|檯|枱|收據|收据|發票|发票|order|單號|单号|no\.|#|abn|交易|時間|时间|served|register|road|street|\brd\b|\bst\b|pty|ltd|limited|有限公司/i;
+  const shopWord = /restaurant|cafe|café|coffee|kitchen|bakery|bar\b|market|mart|shop|store|pharmacy|chemist|餐廳|餐厅|酒家|酒樓|茶餐廳|冰室|超市|百貨|便利|咖啡|麵包|藥房|药房/i;
+  let bestShop = null;
+  lines.slice(0,6).forEach((l,i) => {
+    const name = l.replace(/[^\p{L}\p{N}&'’ .\-]/gu,' ').replace(/\s+/g,' ').trim();
+    if(!name || bad.test(name)) return;
+    const han = (name.match(/\p{Script=Han}/gu)||[]).length, latin = name.replace(/[^A-Za-z]/g,'');
+    const words = (name.match(/[A-Za-z][A-Za-z'’&]{2,}/g)||[]).filter(w => /[aeiouy]/i.test(w));
+    if(!(han >= 2 || (words.join('').length >= 4 && words.join('').length >= latin.length*0.7))) return;
+    let sc = 1 - i*0.1;
+    if(latin.length >= 4 && (latin.match(/[A-Z]/g)||[]).length / latin.length >= 0.7) sc += 2;   // SWIMART CARLINGFORD, PARKnSHOP
+    if(han >= 2) sc += 1.5;
+    if(shopWord.test(name)) sc += 3;
+    if(/specialist|since|welcome|thank|your|best|quality|多謝|谢谢|歡迎|欢迎/i.test(name)) sc -= 3;     // slogans
+    if(!bestShop || sc > bestShop.sc) bestShop = {sc, name};
+  });
+  if(bestShop) out.shop = bestShop.name.slice(0,40);
   return out;
 }
 
@@ -842,8 +644,9 @@ async function scan(file){
         text = (await (await getWorker()).recognize(c)).data.text;
       }
     } else {
-      $('scanNote').textContent = 'The first scan downloads the reader (about 4 MB). After that it is quick.';
-      const canvas = await prep(file);
+      $('scanNote').textContent = 'The first scan downloads the reader (about 8 MB, English and Chinese). After that it is quick.';
+      const {canvas, url} = await prep(file);
+      $('scanImg').src = url;
       text = (await (await getWorker()).recognize(canvas)).data.text;
     }
     $('scanText').textContent = text; $('scanTextBox').classList.remove('hidden');
@@ -880,6 +683,9 @@ function bind(){
   $('date').addEventListener('change', () => refresh().catch(()=>{}));
   $('currency').addEventListener('change', () => store.set('lastCur', $('currency').value));
   $('form').addEventListener('submit', save);
+  $('doneOk').addEventListener('click', hideDone);
+  $('done').addEventListener('click', ev => { if(ev.target.id==='done') hideDone() });
+  addEventListener('keydown', ev => { if(ev.key==='Escape' && !$('done').classList.contains('hidden')) hideDone() });
   for(const id of ['photo','file']) $(id).addEventListener('change', () => { const f = $(id).files[0]; if(f) scan(f) });
   // computer: drop a receipt anywhere on the page, or paste a screenshot
   let depth = 0;
@@ -926,16 +732,40 @@ async function save(ev){
   try{
     if(!navigator.onLine) throw new Error('offline');
     const r = await append(e);
-    toast(`Added to ${r.sheet}, row ${r.row}`);
     remember(e);
-    resetForm(); refresh().catch(()=>{});
+    showDone(e, r);
+    resetForm();
+    afterSave(r.sheet);
   }catch(err){
     if(err.message==='offline' || err instanceof TypeError){
       const q = store.get('queue', []); q.push(e); store.set('queue', q); remember(e);
-      toast('Offline — saved on this phone, will sync later'); resetForm(); refresh().catch(()=>{});
+      showDone(e, null); resetForm(); refresh().catch(()=>{});
     } else toast(err.message, 6000);
   }finally{ btn.disabled=false; btn.textContent='Add expense' }
 }
+// after a save: forget cached figures for that month and year, then reload everything shown
+async function afterSave(sheet){
+  try{ await refresh() }catch{}
+  if(viewSheet === sheet) entriesStale = true;
+}
+
+// confirmation pop-up
+function showDone(e, r, note){
+  const d = new Date(e.date+'T00:00').toLocaleDateString('en-AU', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+  const amt = `${e.cur} ${money(+e.amt)}` + (r && e.cur!=='HKD' && r.hkd!=null ? `  =  HKD ${money(r.hkd)}` : '');
+  const rows = [['Description', e.desc], ['Amount', amt], ['Date', d], ['Type', e.sub ? `${e.type} / ${e.sub}` : e.type]];
+  if(e.remark) rows.push(['Remark', e.remark]);
+  if(r) rows.push(['Saved to', `Sheet ${r.sheet}, row ${r.row}`], ['Expense No', r.no]);
+  $('doneTitle').textContent = r ? 'Expense added' : 'Saved on this phone';
+  $('doneTick').textContent = r ? '✓' : '⏳';
+  $('doneList').innerHTML = rows.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('doneNote').textContent = note ? note + (r && !r.sorted ? ' The sheet could not be sorted this time.' : '') : r ? (r.sorted ? 'The sheet is sorted by Expense No.' : 'Added at the bottom of the sheet (it could not be sorted this time).')
+                                : 'No connection right now. It will be added to Excel automatically when you are back online.';
+  $('done').classList.remove('hidden');
+  $('doneOk').focus();
+}
+function hideDone(){ $('done').classList.add('hidden'); $('amount').focus() }
+
 // learn from an expense straight away (the month is re-read from Excel on the next refresh anyway)
 function remember(e){
   const sh = sheetFor(e.date), b = brain.sheets[sh] ||= {t: 0, rows: []};
@@ -951,29 +781,179 @@ function resetForm(){
   $('scanNote').textContent = 'Attach a photo, screenshot or PDF receipt. The fields are filled in for you to check.';
 }
 
-// ---------- start ----------
-$('btnSaveId').addEventListener('click', () => {
-  const v = $('clientId').value.trim();
-  if(!/^[0-9a-f-]{36}$/i.test(v)) return toast('That doesn\'t look like a client ID');
-  store.set('clientId', v); location.reload();
-});
-$('btnIn').addEventListener('click', () => pca.loginRedirect({scopes:SCOPES, prompt:'select_account'}));
-$('btnOut').addEventListener('click', () => { store.set('wb', null); pca.logoutRedirect({account}) });
-addEventListener('online', () => flush().then(()=>refresh()).catch(()=>{}));
 
-(async () => {
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+// ---------- this page's refresh: learn from the month being entered ----------
+async function refresh(){
+  const sheet = sheetFor($('date').value || todayISO());
+  $('sheetTag').textContent = 'Sheet ' + sheet;
+  await learn(sheet);
+  fillDescList(); fillSubs();
+}
+
+// ---------- tabs ----------
+function showTab(which){
+  const list = which === 'entries';
+  $('tabAdd').setAttribute('aria-selected', String(!list)); $('tabList').setAttribute('aria-selected', String(list));
+  $('form').classList.toggle('hidden', list); $('entries').classList.toggle('hidden', !list);
+  if(list && (entriesStale || !entries)) loadEntries();
+  if(location.hash !== (list ? '#entries' : '')) history.replaceState(null, '', list ? '#entries' : location.pathname);
+}
+
+// ---------- past entries ----------
+let viewSheet = sheetFor(todayISO()), entries = null, entriesStale = true, editing = null;
+async function loadEntries(){
+  entriesStale = false;
+  $('mLabel').textContent = monthLabel(viewSheet);
+  $('listNote').textContent = 'Loading…'; $('list').innerHTML = '';
+  try{ entries = await readMonth(viewSheet) }
+  catch(e){ entries = []; $('listNote').textContent = /not found|ItemNotFound|doesn't exist|does not exist/i.test(e.message) ? `There is no sheet called ${viewSheet}.` : 'Could not load: ' + e.message; return }
+  drawEntries();
+}
+function drawEntries(){
+  const q = $('q').value.trim().toLowerCase();
+  const rows = (entries||[]).filter(x => !q || [x.v[9], x.v[10], x.v[11], x.v[13], x.v[1], String(x.v[2]), String(x.v[6])].join(' ').toLowerCase().includes(q))
+    .sort((a,b) => +b.v[0] - +a.v[0]);                                   // newest Expense No first
+  const tot = rows.reduce((s,x) => s + numG(x.v[6]), 0);
+  $('listNote').textContent = rows.length ? `${rows.length} entr${rows.length===1?'y':'ies'} · HKD ${money(tot)}${q ? ' (matching your search)' : ''}. Tap one to change or delete it.` : (q ? 'Nothing matches your search.' : 'No entries in this month yet.');
+  $('list').innerHTML = rows.map(x => { const v = x.v, hk = numG(v[6]);
+    return `<li><button type="button" data-no="${esc(v[0])}"><span class="d">${esc(v[9])}</span><span class="a">${esc(v[1])} ${esc(money(numG(v[2])))}</span>
+      <span class="m">${esc(dayLabel(v[7]))} · ${esc(v[10])}${v[11] ? ' / '+esc(v[11]) : ''}${v[13] ? ' · '+esc(v[13]) : ''}</span><span class="n">${v[1]!=='HKD' ? 'HKD '+esc(money(hk))+'<br>' : ''}${esc(v[0])}</span></button></li>` }).join('');
+}
+
+// editor
+function setSeg(id, attr, v){ [...$(id).children].forEach(c => c.classList.toggle('on', c.dataset[attr] === v)) }
+function segVal(id, attr){ return [...$(id).children].find(c => c.classList.contains('on'))?.dataset[attr] ?? '' }
+function openEdit(no){
+  const x = entries.find(x => String(x.v[0]) === String(no)); if(!x) return;
+  editing = {sheet: viewSheet, no: String(x.v[0]), v: x.v};
+  const lists = store.get('lists', {types:[], curr:[]}), v = x.v;
+  const opts = (arr, cur) => [...new Set([...(cur ? [cur] : []), ...arr])].map(o => `<option${o===cur?' selected':''}>${esc(o)}</option>`).join('');
+  $('e_cur').innerHTML = opts(lists.curr, String(v[1])); $('e_type').innerHTML = opts(lists.types, String(v[10]));
+  $('e_amt').value = numG(v[2]).toFixed(2); $('e_desc').value = v[9]; $('e_sub').value = v[11];
+  $('e_date').value = isoFromSerial(v[7]); $('e_remark').value = v[13];
+  setSeg('e_angel', 'v', String(v[14]||'N').toUpperCase()==='Y' ? 'Y' : 'N'); setSeg('e_un', 'u', String(v[12]||'').toUpperCase());
+  $('e_subList').innerHTML = Object.keys(index().sub[v[10]]||{}).map(s => `<option value="${esc(s)}">`).join('');
+  $('editWhere').textContent = `Expense No ${v[0]} · sheet ${viewSheet}, row ${x.row}`;
+  $('edit').classList.remove('hidden'); $('e_amt').focus();
+}
+function closeEdit(){ $('edit').classList.add('hidden') }
+function editedEntry(){
+  return {date:$('e_date').value, cur:$('e_cur').value, amt:$('e_amt').value, desc:$('e_desc').value.trim(), type:$('e_type').value,
+          sub:$('e_sub').value.trim(), remark:$('e_remark').value.trim(), unusual:segVal('e_un','u'), angel:segVal('e_angel','v') || 'N'};
+}
+
+// row of an Expense No right now (rows move when the sheet is sorted)
+async function findRow(sheet, no){
+  const {colA} = await lastRow(sheet);
+  const i = colA.findIndex(a => String(a).trim() === String(no));
+  if(i < 1) throw new Error(`Expense No ${no} is no longer in sheet ${sheet}. It may have been changed in Excel; refresh the list.`);
+  return {row: i+1, colA};
+}
+async function sortSheet(sheet, last){
+  try{ await g(range(sheet, `A1:O${last}`) + '/sort/apply', {method:'POST', body:JSON.stringify({fields:[{key:0, ascending:true}], hasHeaders:true})}); return true }catch{ return false }
+}
+async function deleteRow(sheet, no){
+  const {row} = await findRow(sheet, no);
+  await g(range(sheet, `A${row}:O${row}`) + '/delete', {method:'POST', body:JSON.stringify({shift:'Up'})});   // only columns A–O move up
+  return row;
+}
+// save changes: same month -> rewrite the cells you can edit (formulas in E, G, I stay); other month -> add there, then delete here
+async function updateEntry(old, e){
+  const newSheet = sheetFor(e.date);
+  if(newSheet !== old.sheet){
+    const r = await append(e);
+    await deleteRow(old.sheet, old.no);
+    return {...r, moved: old.sheet};
+  }
+  let {row, colA} = await findRow(old.sheet, old.no);
+  let no = old.no, renumbered = false;
+  if(isoFromSerial(old.v[7]) !== e.date){                                     // new date: new Expense No for that day
+    const ymd = e.date.replace(/-/g,'');
+    const seq = colA.filter((a,i) => i !== row-1 && a.length===10 && a.startsWith(ymd)).map(a => +a.slice(8)).reduce((m,n) => Math.max(m,n), 0) + 1;
+    no = ymd + pad(seq); renumbered = true;
+    await g(range(old.sheet, `A${row}:A${row}`), {method:'PATCH', body:JSON.stringify({values:[[+no]]})});
+    await g(range(old.sheet, `H${row}:H${row}`), {method:'PATCH', body:JSON.stringify({values:[[serial(e.date)]]})});
+  }
+  await g(range(old.sheet, `B${row}:C${row}`), {method:'PATCH', body:JSON.stringify({values:[[e.cur, +e.amt]]})});
+  const w = await g(range(old.sheet, `J${row}:O${row}`), {method:'PATCH', body:JSON.stringify({values:[[e.desc, e.type, e.sub, e.unusual, e.remark, e.angel]]})});
+  let sorted = false;
+  if(renumbered){
+    const last = colA.reduce((m,a,i) => String(a).trim() ? i+1 : m, 1);
+    sorted = await sortSheet(old.sheet, last);
+    if(sorted) row = 2 + colA.slice(1).filter((a,i) => i !== row-2 && String(a).trim() && +a < +no).length;
+  }
+  const back = await g(range(old.sheet, `G${row}:G${row}`) + '?$select=values');
+  return {sheet: old.sheet, row, no, hkd: numG(back?.values?.[0]?.[0]), sorted: renumbered ? sorted : true};
+}
+
+async function saveEdit(ev){
+  ev.preventDefault();
+  const e = editedEntry();
+  if(!(+e.amt>0)) return toast('Enter an amount');
+  if(!e.desc || !e.type) return toast('Add a description and type');
+  const btn = $('editSave'); btn.disabled = true; btn.textContent = 'Saving…';
   try{
-    if(!await initAuth()) return;
-    $('form').classList.remove('hidden');
-    bind();
-    await findWorkbook();
-    await loadLists();
-    learnHistory().catch(()=>{});
-    await flush().catch(()=>{});
-    await refresh();
-  }catch(e){ toast(e.message, 6000) }
-})();
+    const r = await updateEntry(editing, e);
+    closeEdit();
+    showDone(e, r, r.moved ? `Moved from sheet ${r.moved} to ${r.sheet}.` : 'Changes saved.');
+    $('doneTitle').textContent = 'Expense changed';
+    entriesStale = true; await loadEntries();
+  }catch(err){ toast(err.message, 6000) }
+  finally{ btn.disabled = false; btn.textContent = 'Save changes' }
+}
+function askDelete(){
+  const v = editing.v;
+  $('confirmList').innerHTML = [['Description', v[9]], ['Amount', `${v[1]} ${money(numG(v[2]))}`], ['Date', dayLabel(v[7])], ['Expense No', v[0]]]
+    .map(([k,x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('');
+  $('confirmNote').textContent = `This removes it from sheet ${editing.sheet} in Excel; the rows below move up. It can't be undone from the app.`;
+  $('confirm').classList.remove('hidden'); $('confirmNo').focus();
+}
+async function doDelete(){
+  const btn = $('confirmYes'); btn.disabled = true; btn.textContent = 'Deleting…';
+  try{
+    const row = await deleteRow(editing.sheet, editing.no);
+    $('confirm').classList.add('hidden'); closeEdit();
+    const v = editing.v;
+    $('doneTitle').textContent = 'Expense deleted'; $('doneTick').textContent = '✓';
+    $('doneList').innerHTML = [['Description', v[9]], ['Amount', `${v[1]} ${money(numG(v[2]))}`], ['Date', dayLabel(v[7])], ['Removed from', `Sheet ${editing.sheet}, row ${row}`], ['Expense No', v[0]]]
+      .map(([k,x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('');
+    $('doneNote').textContent = 'The rows below it moved up one.';
+    $('done').classList.remove('hidden'); $('doneOk').focus();
+    entriesStale = true; await loadEntries(); refresh().catch(()=>{});
+  }catch(err){ toast(err.message, 6000) }
+  finally{ btn.disabled = false; btn.textContent = 'Delete' }
+}
+function bindEntries(){
+  $('tabAdd').addEventListener('click', () => showTab('add'));
+  $('tabList').addEventListener('click', () => showTab('entries'));
+  $('mPrev').addEventListener('click', () => { viewSheet = addMonths(viewSheet, -1); $('q').value=''; loadEntries() });
+  $('mNext').addEventListener('click', () => { viewSheet = addMonths(viewSheet, 1); $('q').value=''; loadEntries() });
+  $('q').addEventListener('input', drawEntries);
+  $('list').addEventListener('click', ev => { const b = ev.target.closest('[data-no]'); if(b) openEdit(b.dataset.no) });
+  $('editForm').addEventListener('submit', saveEdit);
+  $('editCancel').addEventListener('click', closeEdit);
+  $('editDelete').addEventListener('click', askDelete);
+  $('confirmNo').addEventListener('click', () => $('confirm').classList.add('hidden'));
+  $('confirmYes').addEventListener('click', doDelete);
+  $('e_angel').addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if(b) setSeg('e_angel','v', b.dataset.v) });
+  $('e_un').addEventListener('click', ev => { const b = ev.target.closest('[data-u]'); if(b) setSeg('e_un','u', b.dataset.u) });
+  $('e_type').addEventListener('change', () => { $('e_subList').innerHTML = Object.keys(index().sub[$('e_type').value]||{}).map(s => `<option value="${esc(s)}">`).join('') });
+  for(const id of ['edit','confirm']) $(id).addEventListener('click', ev => { if(ev.target.id === id) $(id).classList.add('hidden') });
+  addEventListener('keydown', ev => { if(ev.key !== 'Escape') return; if(!$('confirm').classList.contains('hidden')) $('confirm').classList.add('hidden'); else if(!$('edit').classList.contains('hidden')) closeEdit() });
+  addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && !$('entries').classList.contains('hidden')) loadEntries() });
+}
+
+// ---------- start ----------
+addEventListener('online', () => flush().then(()=>refresh()).catch(()=>{}));
+boot(async () => {
+  $('form').classList.remove('hidden'); $('tabs').classList.remove('hidden');
+  bind(); bindEntries();
+  if(location.hash === '#entries') showTab('entries');
+  await loadLists();
+  learnHistory().catch(()=>{});
+  await flush().catch(()=>{});
+  await refresh();
+});
 }
 </script>
 </body>

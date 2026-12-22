@@ -1,6 +1,6 @@
-// Keeps the app shell available offline. Microsoft sign-in and Excel calls always go to the network.
-const CACHE = 'expenses-v2';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+// Personal Expense Entry: keeps the app available offline. Microsoft sign-in and Excel calls always go to the network.
+const CACHE = 'entry-v3';
+const SHELL = ['./', 'index.html', 'common.js', 'common.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.30.0/lib/msal-browser.min.js'];
 
 self.addEventListener('install', e => {

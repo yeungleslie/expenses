@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2f4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Personal Expense Statistic">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Personal Expense Statistic</title>
+<meta name="claude:search" content="A private phone and web dashboard of personal spending in HKD, read from an Excel workbook on OneDrive and locked with Face ID. Shows this month's total, today, yesterday, year to date and monthly average, the ten biggest expenses of the month and of the year, and a monthly line chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../common.css">
+<style>
+/* deep blue header so the two apps are easy to tell apart */
+:root{--green:#14532d;--hdr:#0f2f4a}
+header{background:var(--hdr)}
+main.stats{max-width:1120px}
+@media (min-width:900px){
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  .grid .card{margin-bottom:0}
+  main.stats{padding-bottom:24px}
+}
+.headBtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:520px){header #sheetTag{display:none}.headBtns{justify-content:flex-start;width:100%}.headBtns .ghost{flex:1}}
+header h1{display:block}
+.top .a{text-align:right}
+.top h2{font-size:15px;margin:0 0 6px}
+.top .sub{font-size:13px;color:var(--mute);margin:-2px 0 6px}
+.top li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}
+.top li:first-child{border-top:0}
+.top ol{list-style:none;margin:0;padding:0}
+/* lock screen */
+#lock{position:fixed;inset:0;z-index:30;background:var(--hdr);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+#lock h2{margin:0;font-size:24px}
+#lock p{margin:0;max-width:340px;opacity:.85}
+#lock .primary{background:#fff;color:var(--hdr);max-width:320px}
+#lock .linkish{background:none;border:0;color:#fff;opacity:.8;text-decoration:underline;min-height:44px}
+#lock svg{width:64px;height:64px}
+body.veil main, body.veil header{visibility:hidden}
+</style>
+</head>
+<body class="veil">
+
+<div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M8 20V12a4 4 0 0 1 4-4h8M44 8h8a4 4 0 0 1 4 4v8M56 44v8a4 4 0 0 1-4 4h-8M20 56h-8a4 4 0 0 1-4-4v-8"/><path d="M24 24v4M40 24v4M32 26v10h-3M25 44c4 3 10 3 14 0"/></svg>
+  <h2 id="lockTitle">Locked</h2>
+  <p id="lockText">Your spending figures are private.</p>
+  <button type="button" class="primary" id="lockBtn">Unlock with Face ID</button>
+  <button type="button" class="linkish hidden" id="lockSkip">Use without a lock on this device</button>
+  <button type="button" class="linkish hidden" id="lockReset">Can't unlock? Sign out, then sign in again</button>
+</div>
+
+<header>
+  <h1>Personal Expense Statistic</h1><small id="who">Not signed in</small>
+  <div class="row" style="margin-top:8px">
+    <span id="sheetTag" style="margin-top:0">All amounts in HKD</span>
+    <div class="headBtns">
+      <button class="ghost hidden" id="btnRefresh" type="button" aria-label="Refresh figures">↻ Refresh</button>
+      <button class="ghost hidden" id="btnLock" type="button">Lock</button>
+      <button class="ghost hidden" id="btnOut" type="button">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main class="stats">
+  <!-- one-time setup -->
+  <section class="card hidden" id="setup">
+    <h2 style="margin:0 0 6px;font-size:18px">One-time setup</h2>
+    <p class="note">Paste the Application (client) ID from your Microsoft app registration. The redirect URI registered there must be exactly:</p>
+    <p><code id="redir"></code></p>
+    <label for="clientId">Application (client) ID</label>
+    <input id="clientId" autocomplete="off" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+    <div style="height:10px"></div>
+    <button class="primary" id="btnSaveId" type="button">Save</button>
+  </section>
+
+  <section class="card hidden" id="signin">
+    <p style="margin-top:0">Sign in with the Microsoft account that owns <b>PA Working File.xlsx</b>. This app only reads it.</p>
+    <button class="primary" id="btnIn" type="button">Sign in with Microsoft</button>
+    <p class="note" id="signinErr"></p>
+  </section>
+
+
+  <div id="app" class="hidden">
+    <div class="grid">
+      <section class="card total">
+        <div class="head"><h2 id="totalTitle">This month</h2><span id="totalCount"></span></div>
+        <div class="big"><span id="totalAmt">—</span></div>
+        <div class="tiles">
+          <div><small>Today</small><b id="tToday">—</b></div>
+          <div><small>Yesterday</small><b id="tYest">—</b></div>
+          <div><small id="ytdLabel">Year to date</small><b id="tYtd">—</b></div>
+          <div><small id="avgLabel">Monthly average</small><b id="tAvg">—</b></div>
+        </div>
+        <p class="note" id="updated" style="margin:8px 0 0"></p>
+      </section>
+
+      <section class="card trend">
+        <h2>Monthly spending (HKD)</h2>
+        <div class="chart"><svg id="trend" role="img" aria-label="Line chart of total spending in HKD by month"></svg><div class="tip hidden" id="tip"></div></div>
+        <p class="note" id="trendNote">Loading…</p>
+        <details><summary>Show as table</summary><table id="trendTable"></table></details>
+      </section>
+
+      <section class="card top">
+        <h2 id="topMonthTitle">Top 10 expenses · this month</h2>
+        <ol id="topMonth"><li><span class="m">Loading…</span></li></ol>
+      </section>
+
+      <section class="card top">
+        <h2 id="topYearTitle">Top 10 expenses · this year</h2>
+        <p class="sub" id="topYearNote"></p>
+        <ol id="topYear"><li><span class="m">Loading…</span></li></ol>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.30.0/lib/msal-browser.min.js"></script>
+<script src="../common.js"></script>
+<script>
+{
+// ---------- Face ID lock (a passkey on this device; Face ID or the device passcode unlocks it) ----------
+const LOCK = 'lockCred', AWAY_MS = 60e3;
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+let unlocked = false, hiddenAt = 0, onUnlock = null;
+
+async function lockAvailable(){
+  try{ return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) }catch{ return false }
+}
+async function enrol(){
+  const cred = await navigator.credentials.create({publicKey:{
+    challenge: rnd(32), rp:{name:'Personal Expense Statistic'},
+    user:{id: rnd(16), name: account?.username || 'Personal Expense Statistic', displayName:'Personal Expense Statistic lock'},
+    pubKeyCredParams:[{type:'public-key', alg:-7}, {type:'public-key', alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'},
+    timeout:60000, attestation:'none'}});
+  store.set(LOCK, b64u(cred.rawId));
+}
+async function verify(){
+  const a = await navigator.credentials.get({publicKey:{challenge: rnd(32), allowCredentials:[{type:'public-key', id: unb64u(store.get(LOCK))}], userVerification:'required', timeout:60000}});
+  if(!(new Uint8Array(a.response.authenticatorData)[32] & 4)) throw new Error('Face ID was not confirmed');   // "user verified" flag
+}
+function showLock(mode, text){
+  unlocked = false; document.body.classList.add('veil'); $('lock').classList.remove('hidden');
+  $('lockTitle').textContent = mode==='enrol' ? 'Turn on Face ID' : mode==='none' ? 'No Face ID here' : 'Locked';
+  $('lockText').textContent = text || (mode==='enrol' ? 'Your spending figures are private. Face ID (or your passcode) will be needed each time you open this app.' : 'Your spending figures are private.');
+  $('lockBtn').textContent = mode==='enrol' ? 'Turn on Face ID' : 'Unlock with Face ID';
+  $('lockBtn').classList.toggle('hidden', mode==='none');
+  $('lockSkip').classList.toggle('hidden', mode!=='none');
+  $('lockReset').classList.toggle('hidden', mode!=='locked');
+  $('lockBtn').dataset.mode = mode;
+}
+function openUp(){
+  unlocked = true; $('lock').classList.add('hidden'); document.body.classList.remove('veil');
+  if(onUnlock){ const f = onUnlock; onUnlock = null; f() } else refresh().catch(()=>{});
+}
+async function tryUnlock(){
+  const mode = $('lockBtn').dataset.mode;
+  try{
+    if(mode==='enrol') await enrol(); else await verify();
+    openUp();
+  }catch(e){
+    const msg = e.name==='NotAllowedError' ? 'Not unlocked. Tap the button to try again.' : e.name==='InvalidStateError' ? 'A lock already exists on this device. Tap to unlock.' : (e.message || 'Could not use Face ID.');
+    if(mode==='enrol' && e.name==='InvalidStateError') return showLock('locked', msg);
+    showLock(mode, msg);
+  }
+}
+async function requireUnlock(){
+  if(store.get('noLock', false)) return openUp();
+  if(!await lockAvailable()) return showLock('none', "This browser can't use Face ID, Touch ID or Windows Hello. Your figures are still protected by your Microsoft sign-in.");
+  if(freshSignIn) store.set(LOCK, null);                 // signed in again: set up a new lock
+  if(!store.get(LOCK, null)) return showLock('enrol');
+  showLock('locked');
+  tryUnlock();                                           // ask straight away; if the phone wants a tap first, the button is there
+}
+$('lockBtn').addEventListener('click', tryUnlock);
+$('lockSkip').addEventListener('click', () => { store.set('noLock', true); openUp() });
+$('lockReset').addEventListener('click', () => { store.set(LOCK, null); store.set('wb', null); pca ? pca.logoutRedirect({account}) : location.reload() });
+// hide the figures the moment the app goes to the background (so they don't show in the app switcher); lock after a minute away
+addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'hidden'){ hiddenAt = Date.now(); if(store.get(LOCK, null)) document.body.classList.add('veil') }
+  else if(unlocked){
+    if(store.get(LOCK, null) && Date.now() - hiddenAt > AWAY_MS) requireUnlock();
+    else { document.body.classList.remove('veil'); if(Date.now() - hiddenAt > 30e3) refresh().catch(()=>{}) }
+  }
+});
+
+// ---------- figures ----------
+const rowsBySheet = {};                                    // rows last read for each month sheet
+function showTotal(rows, sheet){
+  rowsBySheet[sheet] = rows;
+  const [y,m] = sheet.split('-').map(Number);
+  const label = new Date(y, m-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
+  const total = rows.reduce((s,v) => s + numG(v[6]), 0);
+  $('totalTitle').textContent = `${label} · in HKD`;
+  $('totalAmt').textContent = usd(total);
+  $('totalCount').textContent = `${rows.length} entr${rows.length===1?'y':'ies'}`;
+  showDays().catch(() => {});
+}
+
+// today and yesterday totals (yesterday can be in last month's sheet)
+async function showDays(){
+  const t = todayISO(), d = new Date(t+'T00:00'); d.setDate(d.getDate()-1);
+  const yd = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const dayTotal = async iso => {
+    const sh = sheetFor(iso);
+    if(!rowsBySheet[sh]){
+      try{ const r = await g(range(sh, 'A2:O1500') + '?$select=values'); rowsBySheet[sh] = r.values.filter(v => String(v[0]).trim()) }
+      catch{ rowsBySheet[sh] = [] }
+    }
+    const s = serial(iso);
+    return rowsBySheet[sh].filter(v => Number(v[7])===s).reduce((a,v) => a + numG(v[6]), 0);
+  };
+  $('tToday').textContent = usd(await dayTotal(t));
+  $('tYest').textContent = usd(await dayTotal(yd));
+}
+
+// ---------- monthly trend: total of column G on each YYYY-MM sheet, last 12 months ----------
+let trendData = [];
+
+async function loadTrend(sheet, currentTotal){
+  await findWorkbook();
+  const names = {list: await sheetNames()};
+  const now = sheetFor(todayISO()), thisYear = now.slice(0,4);
+  const yr = +sheet.slice(0,4), mo = +sheet.slice(5);
+  // the 12 months ending with the month being viewed
+  const window12 = Array.from({length:12}, (_,i) => { const d = new Date(yr, mo-12+i, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}` });
+
+  // 1) monthly totals from the yearly sheets ("2025", "2026"): the "Total Expense" row under the YYYY-MM headers
+  const totals = {};
+  const years = [...new Set([window12[0].slice(0,4), sheet.slice(0,4), thisYear])].filter(y => names.list.includes(y));
+  const ycache = store.get('yearTotals', {});
+  for(const y of years){
+    const c = ycache[y];
+    if(c && Date.now()-c.t < 6e5){ Object.assign(totals, c.map); continue }
+    try{
+      const r = await g(range(y, 'A1:Z60') + '?$select=text,values');
+      const map = {}, hdr = r.text.find(row => row.filter(t => /^\d{4}-\d{2}$/.test(String(t).trim())).length >= 3);
+      const tot = r.values.findIndex(row => /^total expense$/i.test(String(row[0]).trim()));
+      if(hdr && tot >= 0) hdr.forEach((t,ci) => { const m = String(t).trim(), v = r.values[tot][ci];
+        if(/^\d{4}-\d{2}$/.test(m) && typeof v==='number') map[m] = v });
+      ycache[y] = {t: Date.now(), map}; Object.assign(totals, map);
+    }catch{ /* no yearly sheet: fall back to monthly sheets */ }
+  }
+  store.set('yearTotals', ycache);
+
+  // 2) any month still missing but with its own YYYY-MM sheet: add up column G there
+  const cache = store.get('monthTotals', {});
+  const need = new Set(window12.concat(Array.from({length:+now.slice(5)-1}, (_,i) => `${thisYear}-${pad(i+1)}`)));
+  for(const m of need){
+    if(m in totals || !names.list.includes(m) || m===sheet) continue;
+    const c = cache[m];
+    if(c && Date.now()-c.t < 864e5){ totals[m] = c.v; continue }
+    try{ const r = await g(range(m, 'A2:G2000') + '?$select=values'); const v = sumG(r.values); cache[m] = {v, t: Date.now()}; totals[m] = v }catch{}
+  }
+  store.set('monthTotals', cache);
+  if(currentTotal!=null) totals[sheet] = currentTotal;          // the month on screen is always live
+
+  trendData = window12.filter(m => m in totals && m <= now).map(m => ({m, v: totals[m]}));
+  // average: this calendar year, January up to last month
+  const done = Object.keys(totals).filter(m => m.startsWith(thisYear) && m < now).sort();
+  avgInfo = {months: done, avg: done.length ? done.reduce((s,m) => s + totals[m], 0) / done.length : null};
+  const ytdMonths = Object.keys(totals).filter(m => m.startsWith(thisYear) && m <= now);
+  ytdInfo = {year: thisYear, v: ytdMonths.length ? ytdMonths.reduce((s,m) => s + totals[m], 0) : null};
+  drawTrend(); showYear();
+}
+let avgInfo = {months: [], avg: null}, ytdInfo = {year: '', v: null};
+function showYear(){
+  const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
+  const a = avgInfo.months;
+  $('tYtd').textContent = ytdInfo.v==null ? '—' : usd(ytdInfo.v);
+  $('ytdLabel').textContent = ytdInfo.year ? `Year to date · ${ytdInfo.year}` : 'Year to date';
+  $('tAvg').textContent = avgInfo.avg==null ? '—' : usd(avgInfo.avg);
+  $('avgLabel').textContent = a.length ? `Monthly avg · ${a.length>1 ? mmm(a[0])+'–'+mmm(a[a.length-1]) : mmm(a[0])}` : 'Monthly avg';
+}
+
+function drawTrend(){
+  const svg = $('trend'), W0 = svg.clientWidth || 320, H = 220, d = trendData;
+  const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
+  const full = m => new Date(+m.slice(0,4), +m.slice(5)-1, 1).toLocaleDateString('en-AU', {month:'long', year:'numeric'});
+  const k = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(n>=1e4?0:1)+'k' : Math.round(n)+'';
+  $('trendTable').innerHTML = d.map(x => `<tr><td>${esc(full(x.m))}</td><td>HKD ${esc(money(x.v))}</td></tr>`).join('');
+  $('trendNote').textContent = d.length ? 'Monthly totals from the "Total Expense" row of your yearly sheet; this month is live.' : 'No monthly totals found.';
+  if(!d.length){ svg.innerHTML=''; return }
+  const L = 54, R = 16, T = 26, B = 26, pw = W0-L-R, ph = H-T-B;
+  // round axis steps: 1, 2, 2.5 or 5 × 10^n
+  const raw = Math.max(...d.map(x=>x.v), 1), mag = Math.pow(10, Math.floor(Math.log10(raw/4)));
+  const step = [1,2,2.5,5,10].map(s=>s*mag).find(s => s*4 >= raw) || 10*mag;
+  const nT = Math.ceil(raw/step), max = nT*step;
+  const x = i => L + (d.length===1 ? pw/2 : pw*i/(d.length-1)), y = v => T + ph - ph*v/max;
+  const ticks = Array.from({length:nT+1}, (_,i) => i*step);
+  const every = Math.ceil(d.length / Math.max(1, Math.floor(pw/38)));
+  const hi = d.reduce((b,p,i) => p.v>d[b].v ? i : b, 0), last = d.length-1;
+  // a $K label on every point: above peaks, below dips, so labels stay off the line
+  const gap = d.length>1 ? pw/(d.length-1) : pw;
+  const dk = v => '$' + (v/1e3).toFixed(gap>=46 || v<1e4 ? 1 : 0) + 'K';
+  // peaks keep their label above, dips below; points on a slope can move if labels would touch
+  const kind = d.map((p,i) => { const a = d[i-1]?.v, b = d[i+1]?.v;
+    if(i===hi) return 'peak';
+    if((a==null||a<=p.v) && (b==null||b<=p.v)) return 'peak';
+    if((a==null||a>=p.v) && (b==null||b>=p.v)) return 'dip';
+    return 'slope' });
+  const side = d.map((p,i) => kind[i]==='dip' ? 1 : kind[i]==='peak' ? -1 : (p.v < ((d[i-1].v + d[i+1].v)/2) ? 1 : -1)); // 1 below, -1 above
+  const at = (i,s) => s>0 ? Math.min(y(d[i].v)+20, T+ph-4) : Math.max(y(d[i].v)-10, 12);
+  const wide = 8 * Math.max(...d.map(p => dk(p.v).length));       // rough label width in px
+  const vis = d.map(() => true);
+  const clash = (i,j) => vis[i] && vis[j] && side[i]===side[j] && gap*Math.abs(i-j) < wide + 4 && Math.abs(at(i,side[i]) - at(j,side[j])) < 15;
+  for(let i=1;i<d.length;i++){
+    if(!clash(i,i-1)) continue;
+    const mv = kind[i]==='slope' ? i : kind[i-1]==='slope' ? i-1 : null;   // move the label on a slope
+    if(mv==null) continue;
+    side[mv] = -side[mv];
+    if(clash(i,i-1) || (mv>0 && clash(mv,mv-1)) || (mv<last && clash(mv,mv+1))) vis[mv] = mv===last;  // still crowded: drop it
+  }
+  const ly = i => at(i, side[i]);
+  const labelAt = d.map((_,i) => i).filter(i => vis[i]);
+  svg.setAttribute('viewBox', `0 0 ${W0} ${H}`);
+  svg.innerHTML =
+    ticks.map(t => `<line class="grid" x1="${L}" x2="${W0-R}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L-6}" y="${y(t)+4}" text-anchor="end">${t ? '$'+k(t).toUpperCase() : '0'}</text>`).join('') +
+    d.map((p,i) => ((i%every===0 && last-i>=every) || i===last) ? `<text class="ax" x="${x(i)}" y="${H-6}" text-anchor="middle">${esc(mmm(p.m))}</text>` : '').join('') +
+    `<path class="ln" d="${d.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)).join('')}"/>` +
+    `<line class="cross hidden" id="cross" y1="${T}" y2="${T+ph}"/>` +
+    d.map((p,i) => `<circle class="pt${i===last?' now':''}" cx="${x(i)}" cy="${y(p.v)}" r="5"/>`).join('') +
+    labelAt.map(i => `<text class="lab" x="${Math.min(Math.max(x(i), L+20), W0-R-16)}" y="${ly(i)}" text-anchor="middle">${dk(d[i].v)}</text>`).join('');
+  // hover / tap: nearest month
+  const tip = $('tip'), cross = svg.querySelector('#cross');
+  const show = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W0 / r.width;
+    let i = 0; d.forEach((_,j) => { if(Math.abs(x(j)-px) < Math.abs(x(i)-px)) i = j });
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.classList.remove('hidden');
+    tip.innerHTML = `${esc(full(d[i].m))} · <b>HKD ${esc(money(d[i].v))}</b>`;
+    tip.style.left = Math.min(Math.max(x(i)*r.width/W0, 90), r.width-90) + 'px'; tip.classList.remove('hidden');
+  };
+  const hide = () => { tip.classList.add('hidden'); cross.classList.add('hidden') };
+  svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = hide;
+}
+new ResizeObserver(() => trendData.length && drawTrend()).observe($('trend'));
+
+
+// top 10 by Amount (HKD); the paid amount shows too when it wasn't HKD
+function drawTop(id, rows, withMonth){
+  const top = rows.map(v => ({v, g: numG(v[6])})).filter(x => x.g > 0).sort((a,b) => b.g - a.g).slice(0, 10);
+  $(id).innerHTML = top.map(({v,g},i) => `<li><span class="d"><span class="rank">${i+1}.</span>${esc(v[9])}</span><span class="a">$${esc(money(g))}</span>
+    <span class="m">${esc(dayLabel(v[7]))}${withMonth ? ' ' + new Date(Date.UTC(1899,11,30) + Number(v[7])*864e5).getUTCFullYear() : ''} · ${esc(v[10])}${v[11] ? ' / '+esc(v[11]) : ''}</span>
+    <span class="m" style="text-align:right">${v[1] && v[1]!=='HKD' ? esc(v[1])+' '+esc(money(numG(v[2]))) : ''}</span></li>`).join('') || '<li><span class="m">No expenses yet</span></li>';
+}
+
+async function refresh(){
+  if(!unlocked) return;
+  const sheet = sheetFor(todayISO()), year = sheet.slice(0,4);
+  $('btnRefresh').disabled = true; $('btnRefresh').textContent = '↻ Loading…';
+  try{
+    for(const k of Object.keys(rowsBySheet)) delete rowsBySheet[k];                       // always read fresh figures
+    const yt = store.get('yearTotals', {}); delete yt[year]; store.set('yearTotals', yt);
+    const mt = store.get('monthTotals', {}); for(const k of Object.keys(mt)) if(k.startsWith(year)) delete mt[k]; store.set('monthTotals', mt);
+
+    const rows = (await readMonth(sheet)).map(x => x.v);
+    showTotal(rows, sheet);
+    $('topMonthTitle').textContent = `Top 10 expenses · ${monthLabel(sheet, 'short')}`;
+    drawTop('topMonth', rows, false);
+    await loadTrend(sheet, sumG(rows));
+
+    // this year: every month of this year that has its own sheet, up to this month
+    const names = await sheetNames();
+    const months = names.filter(n => /^\d{4}-\d{2}$/.test(n) && n.startsWith(year) && n <= sheet).sort();
+    const all = [];
+    for(const m of months){
+      if(!rowsBySheet[m]){ try{ rowsBySheet[m] = (await readMonth(m)).map(x => x.v) }catch{ rowsBySheet[m] = [] } }
+      all.push(...rowsBySheet[m]);
+    }
+    $('topYearTitle').textContent = `Top 10 expenses · ${year}`;
+    const mmm = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5)-1];
+    const missing = Array.from({length:+sheet.slice(5)}, (_,i) => `${year}-${pad(i+1)}`).filter(m => !months.includes(m));
+    $('topYearNote').textContent = months.length ? `From ${months.length > 1 ? mmm(months[0]) + '–' + mmm(months[months.length-1]) : mmm(months[0])}${missing.length ? ` (months with their own sheet; ${missing.length > 1 ? mmm(missing[0]) + '–' + mmm(missing[missing.length-1]) : mmm(missing[0])} only have totals)` : ''}, including this month.` : '';
+    drawTop('topYear', all, true);
+    $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
+  }catch(e){ toast(e.message, 6000) }
+  finally{ $('btnRefresh').disabled = false; $('btnRefresh').textContent = '↻ Refresh' }
+}
+
+// ---------- start ----------
+$('btnRefresh').addEventListener('click', () => refresh());
+$('btnLock').addEventListener('click', () => requireUnlock());
+let started = false;
+boot(async () => {
+  started = true;
+  $('app').classList.remove('hidden');
+  ['btnRefresh','btnLock'].forEach(i => $(i).classList.remove('hidden'));
+  if(store.get('noLock', false)) $('btnLock').classList.add('hidden');
+  onUnlock = () => refresh().catch(()=>{});
+  await requireUnlock();
+}).then(() => {
+  // not signed in yet: nothing private on screen, so show the setup / sign-in cards
+  if(!started){ $('lock').classList.add('hidden'); document.body.classList.remove('veil') }
+});
+}
+</script>
+</body>
+</html>
