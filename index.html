@@ -103,7 +103,7 @@
       </details>
     </section>
 
-    <div class="save"><button id="btnSave" type="submit">Add expense</button></div>
+    <div class="save"><div class="saveRow"><button id="btnClear" type="button" class="clearBtn">Clear</button><button id="btnSave" type="submit">Add expense</button></div></div>
   </form>
 
   <!-- past entries: pick a month, search, tap one to change or delete it -->
@@ -683,6 +683,7 @@ function bind(){
   $('date').addEventListener('change', () => refresh().catch(()=>{}));
   $('currency').addEventListener('change', () => store.set('lastCur', $('currency').value));
   $('form').addEventListener('submit', save);
+  $('btnClear').addEventListener('click', clearAll);
   $('doneOk').addEventListener('click', hideDone);
   $('done').addEventListener('click', ev => { if(ev.target.id==='done') hideDone() });
   addEventListener('keydown', ev => { if(ev.key==='Escape' && !$('done').classList.contains('hidden')) hideDone() });
@@ -779,6 +780,19 @@ function resetForm(){
   document.querySelectorAll('.auto').forEach(e => e.classList.remove('auto'));
   $('scanTextBox').classList.add('hidden'); $('scanTextBox').open = false;
   $('scanNote').textContent = 'Attach a photo, screenshot or PDF receipt. The fields are filled in for you to check.';
+}
+// Clear: every field back to its starting value (today's date, HKD, Angel N, no scanned receipt)
+function clearAll(){
+  resetForm();
+  $('date').value = todayISO();
+  const cur = [...$('currency').options].map(o => o.value);
+  $('currency').value = cur.includes('HKD') ? 'HKD' : (cur[0] || '');
+  angel = 'N'; [...$('angel').children].forEach(c => c.classList.toggle('on', c.dataset.v==='N'));
+  $('scanImg').removeAttribute('src'); $('scanText').textContent = '';
+  $('remark').closest('details').open = false;
+  refresh().catch(()=>{});
+  window.scrollTo({top:0, behavior:'smooth'});
+  toast('Cleared');
 }
 
 
