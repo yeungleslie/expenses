@@ -63,7 +63,7 @@
       <input id="file" type="file" accept="image/*,application/pdf,.pdf" class="hidden">
       <div class="bar hidden" id="scanBar"><i id="scanProg"></i></div>
       <p class="note" id="scanNote">Attach a photo, screenshot or PDF receipt. The fields are filled in for you to check.</p>
-      <details class="hidden" id="scanTextBox"><summary>Text read from receipt</summary><img id="scanImg" alt="Scanned receipt"><pre id="scanText"></pre></details>
+      <details class="hidden" id="scanTextBox"><summary>What the app read (image and text)</summary><img id="scanImg" alt="Scanned receipt"><pre id="scanText"></pre></details>
     </section>
 
     <section class="card">
@@ -480,6 +480,14 @@ async function prep(file){
 
 // tidy what the reader returns: join Chinese characters it split with spaces, drop stray marks at line ends,
 // and fix letters it mistook for digits inside amounts (O -> 0, l/I -> 1)
+function bigAmounts(data){
+  const lines = data.lines || (data.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || []));
+  const hs = lines.map(l => l.bbox ? l.bbox.y1 - l.bbox.y0 : 0).filter(h => h > 0).sort((a,b) => a-b);
+  if(hs.length < 4) return [];
+  const med = hs[Math.floor(hs.length/2)], re = /(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\s?[.,]\s?(\d{2})(?![\d])/g;
+  return lines.filter(l => l.bbox && (l.bbox.y1 - l.bbox.y0) >= med*1.3)
+    .flatMap(l => [...cleanOcr(l.text || '').matchAll(re)].map(m => +(m[1].replace(/,/g,'')+'.'+m[2])));
+}
 function cleanOcr(text){
   return text.split(/\n/).map(l => l
       .replace(/([\p{Script=Han}])[ \t]+(?=[\p{Script=Han}])/gu, '$1')
@@ -491,7 +499,7 @@ function cleanOcr(text){
 const SIMP = /[实应优总额谢时间宝纸鸡铁单号码费门这们为个来说员发货价钱买卖东车会员积]/gu;
 const TRAD = /[實應優總額謝時間寶紙雞鐵單號碼費門這們為個來說員發貨價錢買賣東車會員積]/gu;
 
-function parseReceipt(raw, currs, today){
+function parseReceipt(raw, currs, today, opts = {}){
   const text = cleanOcr(raw), out = {};
   const lines = text.split(/\n/).map(l => l.replace(/\s+/g,' ').trim()).filter(Boolean);
   const amtRe = /(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\s?[.,]\s?(\d{2})(?![\d])/g;
@@ -499,26 +507,40 @@ function parseReceipt(raw, currs, today){
   const skip = /remaining|餘額|余額|余额|change|找[續贖赎续零]|cash|現金|现金|tender|收款|discount|折扣|优惠|優惠|saving|qty|數量|card no|卡號|tel|電話|gst|tax|vat|稅|税/i;
   const kw = [[/grand\s*total|總計|总计|總額|总额|總數|合計|合计|應付|应付|應收|应收|实付|實付|實收|实收|amount\s*due|total\s*due|balance\s*due|net\s*total|total\s*amount|to\s*pay/i,3],
               [/\btotal\b|總|总|共/i,2],[/sub\s*-?\s*total|小計|小计/i,1]];
-  let best = null;
+  // Pick the total by scoring every amount, like a person checking the receipt:
+  //  + on a Total / 合計 / 應付 line (or the line under it), + on a payment line (EFT, Visa, Octopus, 支付寶 ...)
+  //  + appears more than once (total, payment and subtotal usually repeat it), + printed in bigger type
+  //  - a unit price (right after "@"), - on change / rounding / tax / discount / balance lines
+  const pay = /\b(eft|eftpos|visa|master\s*card|mastercard|amex|credit|debit|card|paywave|tap|octopus|alipay|wechat|payme|apple\s*pay)\b|八達通|八达通|支付寶|支付宝|微信|信用卡|付款|實付|实付|實收|实收/i;
+  const big = new Set((opts.big || []).map(n => +n.toFixed(2)));
+  const score = {};
+  const add = (v, pts) => { const k = +v.toFixed(2); score[k] = (score[k] || 0) + pts };
   lines.forEach((l,i) => {
-    const w = kw.find(([re]) => re.test(l))?.[1];
-    if(!w || (skip.test(l) && w<3)) return;
-    if(/sub\s*-?\s*total|小計|小计|商品/i.test(l) && w>1 && !/grand/i.test(l)) return;
-    let a = amts(l); if(!a.length && lines[i+1] && !skip.test(lines[i+1])) a = amts(lines[i+1]);
-    if(!a.length) return;
-    const v = Math.max(...a);
-    if(!best || w>best.w || (w===best.w && i>best.i)) best = {w,i,v};
+    const found = [...l.matchAll(amtRe)].map(m => ({v: +(m[1].replace(/,/g,'')+'.'+m[2]), at: m.index})).filter(x => x.v>0 && x.v<1e6);
+    const kwW = kw.find(([re]) => re.test(l))?.[1] || 0;
+    const sub = /sub\s*-?\s*total|小計|小计|商品/i.test(l) && !/grand/i.test(l);
+    const isSkip = skip.test(l), isPay = pay.test(l) && !/change|找/i.test(l);
+    if(!found.length && kwW && lines[i+1] && !/\p{L}{2}/u.test(lines[i+1].replace(/HK|AUD|RMB|USD|SGD|[A-Z]\$/g,''))){   // "Total" with its amount alone on the next line
+      for(const m of lines[i+1].matchAll(amtRe)) add(+(m[1].replace(/,/g,'')+'.'+m[2]), sub ? 1 : kwW >= 3 ? 4 : 3);
+    }
+    for(const {v, at} of found){
+      const before = l.slice(Math.max(0, at-4), at);
+      if(/@\s*\$?\s*$|[x×]\s*\$?\s*$/i.test(before) || /each|\bea\b|單價|单价|unit/i.test(l)){ add(v, -5); continue }   // unit price
+      let pts = 1;                                             // seen once
+      if(isSkip && !(kwW >= 3)) pts -= 4;
+      else if(kwW) pts += sub ? 1 : kwW >= 3 ? 4 : 3;
+      if(isPay && !isSkip) pts += 2;
+      if(big.has(+v.toFixed(2))) pts += 1;
+      if(/HK\s?\$|A\s?\$|US\s?\$|[¥￥$]\s*$/.test(before)) pts += 0.25;
+      add(v, pts);
+    }
   });
-  if(best){
-    out.amount = best.v;
-    const s4 = String(best.v);
-    if(/^4\d/.test(s4) && lines.flatMap(amts).includes(+s4.slice(1))) out.amount = +s4.slice(1);
-  }
-  else {
-    // no "total" line: an amount written with a currency sign, else the largest amount not next to cash/change lines
-    const sym = lines.filter(l => !skip.test(l)).flatMap(l => /HK\s?\$|A\s?\$|US\s?\$|[¥￥$]/.test(l) ? amts(l) : []);
-    const all = lines.filter((l,i) => !skip.test(l) && !(lines[i+1] && skip.test(lines[i+1]) && !/[\p{L}]{2}/u.test(l))).flatMap(amts);
-    if(sym.length) out.amount = Math.max(...sym); else if(all.length) out.amount = Math.max(...all);
+  for(const k of Object.keys(score)) if(big.has(+k)) score[k] += 1;           // bigger type, once more for the value
+  const ranked = Object.entries(score).sort((a,b) => b[1]-a[1] || b[0]-a[0]);
+  if(ranked.length && ranked[0][1] > 0){
+    out.amount = +ranked[0][0];
+    const s4 = String(out.amount);
+    if(/^4\d/.test(s4) && score[+s4.slice(1)] != null) out.amount = +s4.slice(1);   // ¥ misread as 4
   }
 
   // currency: symbols and codes, allowing for common misreads (¥ read as y, AUD as Aup)
@@ -557,11 +579,13 @@ function parseReceipt(raw, currs, today){
 
   // shop name: score the top lines. Shop names are usually in capitals or Chinese, or contain words like
   // Restaurant / Cafe / 超市; slogans and addresses are skipped.
-  const bad = /receipt|invoice|tel|fax|phone|電話|电话|www|http|date|日期|table|檯|枱|收據|收据|發票|发票|order|單號|单号|no\.|#|abn|交易|時間|时间|served|register|road|street|\brd\b|\bst\b|pty|ltd|limited|有限公司/i;
+  const bad = /receipt|invoice|tel|fax|phone|電話|电话|www|http|date|日期|table|檯|枱|收據|收据|發票|发票|order|單號|单号|no\.|#|abn|交易|時間|时间|served|register|road|street|\brd\b|\bst\b/i;
   const shopWord = /restaurant|cafe|café|coffee|kitchen|bakery|bar\b|market|mart|shop|store|pharmacy|chemist|餐廳|餐厅|酒家|酒樓|茶餐廳|冰室|超市|百貨|便利|咖啡|麵包|藥房|药房/i;
   let bestShop = null;
-  lines.slice(0,6).forEach((l,i) => {
-    const name = l.replace(/[^\p{L}\p{N}&'’ .\-]/gu,' ').replace(/\s+/g,' ').trim();
+  lines.slice(0,7).forEach((l,i) => {
+    let name = l.replace(/[^\p{L}\p{N}&'’ .\-]/gu,' ').replace(/\s+/g,' ').trim();
+    const company = /\b(group|limited|ltd|pty|inc|co\.?|corporation|holdings)\b|有限公司|集團|集团/i.test(name);
+    if(company) name = name.replace(/\b(group|limited|ltd|pty|inc|co\.?|corporation|holdings)\b\.?|有限公司|集團|集团/gi, ' ').replace(/\s+/g,' ').trim();
     if(!name || bad.test(name)) return;
     const han = (name.match(/\p{Script=Han}/gu)||[]).length, latin = name.replace(/[^A-Za-z]/g,'');
     const words = (name.match(/[A-Za-z][A-Za-z'’&]{2,}/g)||[]).filter(w => /[aeiouy]/i.test(w));
@@ -570,6 +594,7 @@ function parseReceipt(raw, currs, today){
     if(latin.length >= 4 && (latin.match(/[A-Z]/g)||[]).length / latin.length >= 0.7) sc += 2;   // SWIMART CARLINGFORD, PARKnSHOP
     if(han >= 2) sc += 1.5;
     if(shopWord.test(name)) sc += 3;
+    if(company) sc += 3;                                                        // BUNNINGS GROUP LIMITED -> BUNNINGS
     if(/specialist|since|welcome|thank|your|best|quality|多謝|谢谢|歡迎|欢迎/i.test(name)) sc -= 3;     // slogans
     if(!bestShop || sc > bestShop.sc) bestShop = {sc, name};
   });
@@ -637,7 +662,7 @@ async function scan(file){
   lbl.textContent = 'Reading…';
   try{
     const isPdf = file.type==='application/pdf' || /\.pdf$/i.test(file.name||'');
-    let text = '';
+    let text = '', bigAmts = [];
     if(isPdf){
       const doc = await openPdf(file);
       const c = await pdfCanvas(doc); $('scanImg').src = c.toDataURL('image/jpeg', .8);
@@ -645,17 +670,17 @@ async function scan(file){
       $('scanProg').style.width='60%';
       if(text.replace(/\s/g,'').length < 15){            // scanned PDF: no text inside, so OCR the page
         $('scanNote').textContent = 'This PDF is a scan — reading it with OCR…';
-        text = (await (await getWorker()).recognize(c)).data.text;
+        const d = (await (await getWorker()).recognize(c, {}, {text:true, blocks:true})).data; text = d.text; bigAmts = bigAmounts(d);
       }
     } else {
       $('scanNote').textContent = 'The first scan downloads the reader (about 8 MB, English and Chinese). After that it is quick.';
-      const {canvas, url} = await prep(file);
-      $('scanImg').src = url;
-      text = (await (await getWorker()).recognize(canvas)).data.text;
+      const {canvas} = await prep(file);
+      $('scanImg').src = canvas.toDataURL('image/jpeg', 0.7);        // the cleaned-up image that was actually read
+      const d = (await (await getWorker()).recognize(canvas, {}, {text:true, blocks:true})).data; text = d.text; bigAmts = bigAmounts(d);
     }
     $('scanText').textContent = text; $('scanTextBox').classList.remove('hidden');
     const lists = store.get('lists', {types:[], curr:[]});
-    const p = parseReceipt(text, lists.curr, todayISO()), k = guessKind(text, p, lists.types);
+    const p = parseReceipt(text, lists.curr, todayISO(), {big: bigAmts}), k = guessKind(text, p, lists.types);
     document.querySelectorAll('.auto').forEach(e => e.classList.remove('auto'));
     const set = (id, v) => { if(v==null || v==='') return; $(id).value = v; $(id).classList.add('auto') };
     set('amount', p.amount?.toFixed(2)); set('currency', p.cur); set('date', p.date);
@@ -665,7 +690,8 @@ async function scan(file){
     if(p.date) refresh().catch(()=>{});
     const got = [p.amount!=null&&'amount', p.date&&'date', (k.remark||p.shop)&&'shop', k.type&&'type'].filter(Boolean);
     $('scanNote').textContent = got.length ? `Filled ${got.join(', ')} — check the orange fields, then tap Add expense.` : 'Couldn\'t read much from that photo. Try again closer, flat and in good light.';
-    if(p.amount==null) $('amount').focus();
+    if(p.amount==null && got.length){ $('scanNote').textContent += ' The total wasn\u2019t clear, so Paid amount is left for you to type.'; $('amount').focus() }
+    else if(p.amount==null) $('amount').focus();
   }catch(e){ $('scanNote').textContent = e.message; toast(e.message, 5000) }
   finally{ row.classList.remove('busy'); $('scanBar').classList.add('hidden'); lbl.textContent='📎 Attach receipt'; $('photo').value=''; $('file').value='' }
 }
