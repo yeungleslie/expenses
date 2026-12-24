@@ -441,16 +441,40 @@ function findTilt(canvas){
   }
   return best;
 }
+// turn a picture clockwise by 90, 180 or 270 degrees
+function rotated(src, deg){
+  const c = document.createElement('canvas'), q = deg % 180 !== 0;
+  c.width = q ? src.height : src.width; c.height = q ? src.width : src.height;
+  const x = c.getContext('2d', {willReadFrequently:true}); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height);
+  x.translate(c.width/2, c.height/2); x.rotate(deg*Math.PI/180); x.drawImage(src, -src.width/2, -src.height/2);
+  return c;
+}
+const CFG = {width:1100, hi:0.9, norm:true};   // photo cleanup settings that scored best on test receipts
 async function prep(file){
-  const CFG = {width:1100, hi:0.9, norm:true};   // settings that scored best on test receipts
   const {img, url} = await loadImg(file);
   const box = findPaper(img) || {x:0,y:0,w:1,h:1};
   const sx = box.x*img.naturalWidth, sy = box.y*img.naturalHeight, sw = box.w*img.naturalWidth, sh = box.h*img.naturalHeight;
-  // aim for receipt text about 30–40 px tall: scale the receipt to ~1500 px wide (never above 2600 px tall)
-  const k = Math.min(CFG.width/sw, 2600/sh, 3);
+  // the receipt at a working size; finish() makes the copy that is read
+  const k0 = Math.min(2600/Math.max(sw, sh), 3);           // working copy, used only when the photo has to be turned
+  const c0 = document.createElement('canvas'); c0.width = Math.round(sw*k0); c0.height = Math.round(sh*k0);
+  const x0 = c0.getContext('2d', {willReadFrequently:true}); x0.fillStyle='#fff'; x0.fillRect(0,0,c0.width,c0.height);
+  x0.imageSmoothingQuality = 'high'; x0.drawImage(img, sx, sy, sw, sh, 0, 0, c0.width, c0.height);
+  const prepped = {c0, url, img, box: [sx, sy, sw, sh]};
+  prepped.canvas = finish(prepped, 0);
+  return prepped;
+}
+// turn the receipt (0, 90, 180 or 270 degrees clockwise), scale it so text is a good size to read,
+// straighten small tilts and even out the lighting
+function finish(prepped, deg, width = CFG.width){
+  // upright: straight from the original photo (one resize); turned: from the working copy
+  let src, sx = 0, sy = 0, sw, sh;
+  if(!deg){ src = prepped.img; [sx, sy, sw, sh] = prepped.box }
+  else { src = rotated(prepped.c0, deg); sw = src.width; sh = src.height }
+  // aim for receipt text about 30–40 px tall: scale the receipt to ~1100 px wide (never above 2600 px tall)
+  const k = Math.min(width/sw, 2600/sh, 3);
   let c = document.createElement('canvas'); c.width = Math.round(sw*k); c.height = Math.round(sh*k);
   let x = c.getContext('2d', {willReadFrequently:true}); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
-  x.imageSmoothingQuality = 'high'; x.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  x.imageSmoothingQuality = 'high'; x.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
   const tilt = findTilt(c);
   if(tilt){
     const r = document.createElement('canvas'), a = tilt*Math.PI/180;
@@ -475,7 +499,7 @@ async function prep(file){
   const sc = 255/Math.max(1, hi-lo);
   for(let i=0,j=0;j<out.length;i+=4,j++){ const v = Math.max(0, Math.min(255, (out[j]-lo)*sc)); p[i]=p[i+1]=p[i+2]=v }
   x.putImageData(d,0,0);
-  return {canvas: c, url};
+  return c;
 }
 
 // tidy what the reader returns: join Chinese characters it split with spaces, drop stray marks at line ends,
@@ -621,6 +645,28 @@ function guessKind(text, p, types){
   return {};
 }
 
+// Read the receipt. Upright text reads with high confidence; a photo taken sideways or upside down reads
+// as gibberish with low confidence. So if the first reading is unconfident, try the other three directions
+// on a small, quick copy, and read the most confident direction in full.
+const TURN_BELOW = 62;
+async function readReceipt(w, prepped){
+  const opt = [{}, {text:true, blocks:true}];
+  let d = (await w.recognize(prepped.canvas, ...opt)).data, used = prepped.canvas, turned = 0;
+  if(d.confidence < TURN_BELOW && prepped.c0){
+    if($('scanLabel')) $('scanLabel').textContent = 'Photo looks turned, trying other directions…';
+    let best = {deg:0, conf: d.confidence};
+    for(const deg of [90, 180, 270]){
+      const quick = (await w.recognize(finish(prepped, deg, 600), {}, {text:true})).data.confidence;
+      if(quick > best.conf + 8) best = {deg, conf: quick};
+    }
+    if(best.deg){
+      const c = finish(prepped, best.deg), d2 = (await w.recognize(c, ...opt)).data;
+      if(d2.confidence > d.confidence){ d = d2; used = c; turned = best.deg }
+    }
+  }
+  return {d, canvas: used, turned};
+}
+
 // ---------- PDF receipts ----------
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFW  = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -662,7 +708,7 @@ async function scan(file){
   lbl.textContent = 'Reading…';
   try{
     const isPdf = file.type==='application/pdf' || /\.pdf$/i.test(file.name||'');
-    let text = '', bigAmts = [];
+    let text = '', bigAmts = [], turnedBy = 0;
     if(isPdf){
       const doc = await openPdf(file);
       const c = await pdfCanvas(doc); $('scanImg').src = c.toDataURL('image/jpeg', .8);
@@ -674,9 +720,10 @@ async function scan(file){
       }
     } else {
       $('scanNote').textContent = 'The first scan downloads the reader (about 8 MB, English and Chinese). After that it is quick.';
-      const {canvas} = await prep(file);
-      $('scanImg').src = canvas.toDataURL('image/jpeg', 0.7);        // the cleaned-up image that was actually read
-      const d = (await (await getWorker()).recognize(canvas, {}, {text:true, blocks:true})).data; text = d.text; bigAmts = bigAmounts(d);
+      const prepped = await prep(file);
+      const r = await readReceipt(await getWorker(), prepped);
+      $('scanImg').src = r.canvas.toDataURL('image/jpeg', 0.7);      // the cleaned-up, upright image that was actually read
+      text = r.d.text; bigAmts = bigAmounts(r.d); turnedBy = r.turned;
     }
     $('scanText').textContent = text; $('scanTextBox').classList.remove('hidden');
     const lists = store.get('lists', {types:[], curr:[]});
@@ -689,7 +736,7 @@ async function scan(file){
     if(k.remark || p.shop) $('remark').closest('details').open = true;
     if(p.date) refresh().catch(()=>{});
     const got = [p.amount!=null&&'amount', p.date&&'date', (k.remark||p.shop)&&'shop', k.type&&'type'].filter(Boolean);
-    $('scanNote').textContent = got.length ? `Filled ${got.join(', ')} — check the orange fields, then tap Add expense.` : 'Couldn\'t read much from that photo. Try again closer, flat and in good light.';
+    $('scanNote').textContent = got.length ? `${turnedBy ? 'The photo was turned, so the app straightened it. ' : ''}Filled ${got.join(', ')} — check the orange fields, then tap Add expense.` : 'Couldn\'t read much from that photo. Try again closer, flat and in good light.';
     if(p.amount==null && got.length){ $('scanNote').textContent += ' The total wasn\u2019t clear, so Paid amount is left for you to type.'; $('amount').focus() }
     else if(p.amount==null) $('amount').focus();
   }catch(e){ $('scanNote').textContent = e.message; toast(e.message, 5000) }
