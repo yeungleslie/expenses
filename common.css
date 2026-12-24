@@ -134,3 +134,5 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-
 
 .listTools{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:12px 0 4px}
 .refreshBtn{min-height:40px;padding:6px 14px;font-size:14px}
+.linkBtn{background:none;border:0;padding:0;color:var(--green);text-decoration:underline;font:inherit;cursor:pointer;min-height:32px}
+.readerLine{margin:8px 0 0}

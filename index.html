@@ -63,6 +63,7 @@
       <input id="file" type="file" accept="image/*,application/pdf,.pdf" class="hidden">
       <div class="bar hidden" id="scanBar"><i id="scanProg"></i></div>
       <p class="note" id="scanNote">Attach a photo, screenshot or PDF receipt. The fields are filled in for you to check.</p>
+      <p class="note readerLine"><span id="readerStatus">Reader: on this phone</span> · <button type="button" class="linkBtn" id="readerBtn">Set up Microsoft reader</button></p>
       <details class="hidden" id="scanTextBox"><summary>What the app read (image and text)</summary><img id="scanImg" alt="Scanned receipt"><pre id="scanText"></pre></details>
     </section>
 
@@ -138,6 +139,23 @@
   </div>
 </div>
 <div id="dropAll">Drop the receipt to read it</div>
+
+<!-- Microsoft receipt reader set-up -->
+<div id="cloud" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
+  <form class="sheet form" id="cloudForm" autocomplete="off">
+    <h2 id="cloudTitle">Microsoft receipt reader</h2>
+    <p class="note" style="margin-top:0">Reads receipts much more accurately (English, Traditional and Simplified Chinese). Uses your free
+      Azure Document Intelligence resource (500 pages a month, no charge on the free tier). The key is kept only on this device.</p>
+    <label for="diEndpoint">Endpoint</label>
+    <input id="diEndpoint" type="url" inputmode="url" spellcheck="false" placeholder="https://your-name.cognitiveservices.azure.com/">
+    <label for="diKey">Key (KEY 1)</label>
+    <input id="diKey" type="password" spellcheck="false" placeholder="32-character key">
+    <p class="note" id="cloudMsg"></p>
+    <p class="note" id="cloudUsage"></p>
+    <div class="btnRow"><button type="button" class="plain" id="cloudTest">Test</button><button type="submit" class="primary">Save</button></div>
+    <div class="btnRow"><button type="button" class="plain" id="cloudClose">Close</button><button type="button" class="danger" id="cloudOff">Stop using it</button></div>
+  </form>
+</div>
 
 <!-- change an entry -->
 <div id="edit" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editTitle">
@@ -412,19 +430,60 @@ function otsu(g){
 function findPaper(img){
   const k = 400/Math.max(img.naturalWidth, img.naturalHeight), w = Math.max(1, Math.round(img.naturalWidth*k)), h = Math.max(1, Math.round(img.naturalHeight*k));
   const g = grayOf(img, w, h), th = otsu(g), seen = new Uint8Array(w*h);
-  let bestBox = null, bestN = 0;
+  let bestBox = null, bestN = 0, bestId = 0, id = 0, paperAt = -1;
   for(let s=0;s<g.length;s++){
     if(seen[s] || g[s] <= th) continue;
-    let n=0, x0=w, y0=h, x1=0, y1=0; const st=[s]; seen[s]=1;
+    id = id < 255 ? id + 1 : 1;
+    let n=0, x0=w, y0=h, x1=0, y1=0; const st=[s]; seen[s]=id;
     while(st.length){ const q = st.pop(), x = q%w, y = (q/w)|0; n++;
       if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
-      for(const r of [q-1,q+1,q-w,q+w]){ if(r<0||r>=g.length||seen[r]) continue; if((r===q-1&&x===0)||(r===q+1&&x===w-1)) continue; if(g[r]>th){ seen[r]=1; st.push(r) } } }
-    if(n>bestN){ bestN=n; bestBox=[x0,y0,x1,y1] }
+      for(const r of [q-1,q+1,q-w,q+w]){ if(r<0||r>=g.length||seen[r]) continue; if((r===q-1&&x===0)||(r===q+1&&x===w-1)) continue; if(g[r]>th){ seen[r]=id; st.push(r) } } }
+    if(n>bestN){ bestN=n; bestBox=[x0,y0,x1,y1]; bestId=id; paperAt = s }
   }
   // only crop when the bright area is a clear, reasonably sized region (otherwise it's a screenshot or a close-up)
   if(!bestBox || bestN < w*h*0.04 || bestN > w*h*0.92) return null;
   const m = 0.02, [x0,y0,x1,y1] = bestBox;
-  return {x: Math.max(0, x0/w - m), y: Math.max(0, y0/h - m), w: Math.min(1, (x1-x0+1)/w + 2*m), h: Math.min(1, (y1-y0+1)/h + 2*m)};
+  // paper outline: the convex shape around the paper blob (found again from one of its pixels, since ids repeat).
+  // Shadows and print on the receipt stay inside it; only the table, a hand or a wallet outside it is blanked.
+  const paper = new Uint8Array(w*h), st = [paperAt]; paper[paperAt] = 1; const pts = [];
+  while(st.length){ const q = st.pop(), x = q%w, y = (q/w)|0; let edge = x===0 || x===w-1 || y===0 || y===h-1;
+    for(const r of [q-1,q+1,q-w,q+w]){ if(r<0||r>=g.length) continue; if((r===q-1&&x===0)||(r===q+1&&x===w-1)) continue;
+      if(seen[r]===bestId && g[r]>th){ if(!paper[r]){ paper[r]=1; st.push(r) } } else edge = true }
+    if(edge) pts.push([x, y]) }
+  pts.sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  const cross = (o,a,b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lower = [], upper = [];
+  for(const pt of pts){ while(lower.length>1 && cross(lower[lower.length-2], lower[lower.length-1], pt) <= 0) lower.pop(); lower.push(pt) }
+  for(let k=pts.length-1;k>=0;k--){ const pt = pts[k]; while(upper.length>1 && cross(upper[upper.length-2], upper[upper.length-1], pt) <= 0) upper.pop(); upper.push(pt) }
+  const hull = lower.slice(0,-1).concat(upper.slice(0,-1));
+  const keep = new Uint8Array(w*h); let kept = 0;
+  for(let y=0;y<h;y++){                                   // fill the outline row by row, stopping just inside the edge
+    let lo = Infinity, hi = -Infinity;
+    for(let a=0;a<hull.length;a++){ const [ax,ay] = hull[a], [bx,by] = hull[(a+1)%hull.length];
+      if((ay<=y && by>=y) || (by<=y && ay>=y)){ if(ay===by){ lo=Math.min(lo,ax,bx); hi=Math.max(hi,ax,bx) } else { const xx = ax + (y-ay)*(bx-ax)/(by-ay); lo=Math.min(lo,xx); hi=Math.max(hi,xx) } } }
+    for(let x=Math.max(0,Math.ceil(lo)+1); x<=Math.min(w-1,Math.floor(hi)-1); x++) keep[y*w+x] = 1;
+  }
+  { const k2 = keep.slice(); for(let y=1;y<h-1;y++) for(let x=0;x<w;x++){ const i=y*w+x; if(keep[i] && (!keep[i-w] || !keep[i+w])) k2[i]=0 } keep.set(k2) }   // and just inside top/bottom edges
+  for(const v of keep) kept += v;
+  // only when the whole receipt lies inside the photo (e.g. on a table). A receipt that runs off two or more edges
+  // is being held or is close up; blanking there could cut off part of it, so leave it as it is.
+  const edges = new Set(pts.filter(([x,y]) => x===0 || y===0 || x===w-1 || y===h-1).map(([x,y]) => x===0 ? 'L' : x===w-1 ? 'R' : y===0 ? 'T' : 'B'));
+  if(edges.size >= 2 || kept > w*h*0.9) return {x: Math.max(0, x0/w - m), y: Math.max(0, y0/h - m), w: Math.min(1, (x1-x0+1)/w + 2*m), h: Math.min(1, (y1-y0+1)/h + 2*m)};   // nothing worth blanking
+  return {x: Math.max(0, x0/w - m), y: Math.max(0, y0/h - m), w: Math.min(1, (x1-x0+1)/w + 2*m), h: Math.min(1, (y1-y0+1)/h + 2*m), mask: {w, h, keep}};
+}
+// paint everything that isn't paper white. Canvas pixels map to the photo through the crop box.
+function whiteOutside(c, box){
+  if(!box || !box.mask) return;
+  const {w, h, keep} = box.mask, x = c.getContext('2d', {willReadFrequently:true});
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for(let Y=0; Y<c.height; Y++){
+    const my = Math.min(h-1, Math.floor((box.y + Y/c.height*box.h) * h)), row = my*w;
+    for(let X=0; X<c.width; X++){
+      const mx = Math.min(w-1, Math.floor((box.x + X/c.width*box.w) * w));
+      if(!keep[row+mx]){ const i = (Y*c.width+X)*4; p[i]=p[i+1]=p[i+2]=255 }
+    }
+  }
+  x.putImageData(d, 0, 0);
 }
 // try small rotations and keep the one where text rows line up best
 function findTilt(canvas){
@@ -452,14 +511,15 @@ function rotated(src, deg){
 const CFG = {width:1100, hi:0.9, norm:true};   // photo cleanup settings that scored best on test receipts
 async function prep(file){
   const {img, url} = await loadImg(file);
-  const box = findPaper(img) || {x:0,y:0,w:1,h:1};
+  const paperBox = findPaper(img), box = paperBox || {x:0,y:0,w:1,h:1};
   const sx = box.x*img.naturalWidth, sy = box.y*img.naturalHeight, sw = box.w*img.naturalWidth, sh = box.h*img.naturalHeight;
   // the receipt at a working size; finish() makes the copy that is read
   const k0 = Math.min(2600/Math.max(sw, sh), 3);           // working copy, used only when the photo has to be turned
   const c0 = document.createElement('canvas'); c0.width = Math.round(sw*k0); c0.height = Math.round(sh*k0);
   const x0 = c0.getContext('2d', {willReadFrequently:true}); x0.fillStyle='#fff'; x0.fillRect(0,0,c0.width,c0.height);
   x0.imageSmoothingQuality = 'high'; x0.drawImage(img, sx, sy, sw, sh, 0, 0, c0.width, c0.height);
-  const prepped = {c0, url, img, box: [sx, sy, sw, sh]};
+  whiteOutside(c0, paperBox);
+  const prepped = {c0, url, img, box: [sx, sy, sw, sh], paperBox};
   prepped.canvas = finish(prepped, 0);
   return prepped;
 }
@@ -475,6 +535,7 @@ function finish(prepped, deg, width = CFG.width){
   let c = document.createElement('canvas'); c.width = Math.round(sw*k); c.height = Math.round(sh*k);
   let x = c.getContext('2d', {willReadFrequently:true}); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
   x.imageSmoothingQuality = 'high'; x.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  if(!deg) whiteOutside(c, prepped.paperBox);          // (the working copy used for turned photos is already cleaned)
   const tilt = findTilt(c);
   if(tilt){
     const r = document.createElement('canvas'), a = tilt*Math.PI/180;
@@ -561,7 +622,8 @@ function parseReceipt(raw, currs, today, opts = {}){
   });
   for(const k of Object.keys(score)) if(big.has(+k)) score[k] += 1;           // bigger type, once more for the value
   const ranked = Object.entries(score).sort((a,b) => b[1]-a[1] || b[0]-a[0]);
-  if(ranked.length && ranked[0][1] > 0){
+  const totalPrinted = lines.some(l => (kw.find(([re]) => re.test(l))?.[1] || 0) >= 2 && !/sub\s*-?\s*total|小計|小计|商品|gst|tax|稅|税/i.test(l));
+  if(ranked.length && ranked[0][1] > (totalPrinted ? 1.5 : 0)){        // with a Total line, a lone item price is not enough
     out.amount = +ranked[0][0];
     const s4 = String(out.amount);
     if(/^4\d/.test(s4) && score[+s4.slice(1)] != null) out.amount = +s4.slice(1);   // ¥ misread as 4
@@ -571,7 +633,7 @@ function parseReceipt(raw, currs, today, opts = {}){
   const cur = [[/HK\s?\$|HKD|港幣|港币/i,'HKD'],[/\bA\s?\$|\bA[UVW][DPO0W]?\b(?=\s*\d)|\bAU[DPO0]\b/i,'AUD'],[/US\s?\$|\bUSD\b/i,'USD'],[/\bS\s?\$|\bSGD\b/i,'SGP'],[/JPY|円/,'JPN'],
                [/RMB|CNY|人民幣|人民币|[¥￥]|(?:^|\s|-)[yY]\s?\d+[.,]\d{2}/m,'RMB']].find(([re]) => re.test(text));
   if(cur) out.cur = cur[1];
-  else if(/\bABN\b|\bGST\b|EFTPOS|AUSTRALIA|\b(NSW|VIC|QLD|ACT|TAS)\b|\bPTY\b/i.test(text)) out.cur = 'AUD';  // Australian receipt (often just $)
+  else if((/\bABN\b|\bGST\b|EFTPOS|AUSTRALIA|\bPTY\b/i.test(text) || /\b(NSW|VIC|QLD|TAS)\b/.test(text))) out.cur = 'AUD';  // Australian receipt (often just $)
   else if((text.match(SIMP)||[]).length >= 2 && (text.match(SIMP)||[]).length > (text.match(TRAD)||[]).length) out.cur = 'RMB';   // simplified Chinese receipt
   if(out.cur && !currs.includes(out.cur)) delete out.cur;
 
@@ -593,7 +655,7 @@ function parseReceipt(raw, currs, today, opts = {}){
     [/(?<!\d)(\d{1,2})[\s\-]?(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s\-,]*(\d{2,4})/i, m => fit(+m[3],MON[m[2].toLowerCase()],+m[1])],
     [/(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s(\d{1,2}),?\s(\d{4})/i, m => fit(+m[3],MON[m[1].toLowerCase()],+m[2])],
     [/(?<!\d)(\d{1,2})\s?[月\/]\s?(\d{1,2})\s?日/, m => fit(Y,+m[1],+m[2])],
-    [/(20\d\d)[4年](1[0-2]|0?[1-9])[5月]([12]\d|3[01]|0?[1-9])(?!\d)/, m => fit(+m[1],+m[2],+m[3])],     // 年/月 misread as 4/5
+    [/(20\d\d)[4年]?(1[0-2]|0?[1-9])[5月]([12]\d|3[01]|0?[1-9])[7日]?(?!\d)/, m => fit(+m[1],+m[2],+m[3])],     // 年/月/日 misread as 4/5/7
   ];
   outer: for(const [re,f] of tries) for(const l0 of lines){ const l = fixMon(l0), m = l.match(re); const r = m && f(m); if(r){ out.date = r; break outer } }
 
@@ -603,10 +665,13 @@ function parseReceipt(raw, currs, today, opts = {}){
 
   // shop name: score the top lines. Shop names are usually in capitals or Chinese, or contain words like
   // Restaurant / Cafe / 超市; slogans and addresses are skipped.
-  const bad = /receipt|invoice|tel|fax|phone|電話|电话|www|http|date|日期|table|檯|枱|收據|收据|發票|发票|order|單號|单号|no\.|#|abn|交易|時間|时间|served|register|road|street|\brd\b|\bst\b/i;
+  const bad = /receipt|invoice|\bbill\b|cashier|service|server|staff|table|收銀|收银|tel|fax|phone|電話|电话|www|http|date|日期|table|檯|枱|收據|收据|發票|发票|order|單號|单号|no\.|#|abn|交易|時間|时间|served|register|road|street|\brd\b|\bst\b/i;
   const shopWord = /restaurant|cafe|café|coffee|kitchen|bakery|bar\b|market|mart|shop|store|pharmacy|chemist|餐廳|餐厅|酒家|酒樓|茶餐廳|冰室|超市|百貨|便利|咖啡|麵包|藥房|药房/i;
   let bestShop = null;
-  lines.slice(0,7).forEach((l,i) => {
+  // shop names come before the date and the item list: stop at the first of those
+  let stop = lines.slice(0,7).findIndex(l => /(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})|(20\d\d[\/\-.年]\d{1,2})|\d{1,2}[\/\-.]20\d\d|(?<!\d)\d{1,2}:\d{2}(?!\d)|\b(description|qty|quantity|item|amount|cashier|table|service|server)\b|品名|數量|数量|金額|金额|收銀|收银|枱|檯/i.test(l));
+  if(stop < 0) stop = 7;
+  lines.slice(0, stop).forEach((l,i) => {
     let name = l.replace(/[^\p{L}\p{N}&'’ .\-]/gu,' ').replace(/\s+/g,' ').trim();
     const company = /\b(group|limited|ltd|pty|inc|co\.?|corporation|holdings)\b|有限公司|集團|集团/i.test(name);
     if(company) name = name.replace(/\b(group|limited|ltd|pty|inc|co\.?|corporation|holdings)\b\.?|有限公司|集團|集团/gi, ' ').replace(/\s+/g,' ').trim();
@@ -627,17 +692,21 @@ function parseReceipt(raw, currs, today, opts = {}){
 }
 
 function guessKind(text, p, types){
-  const flat = shopKey(text);
-  // 1) a shop you've recorded before in Remark
+  // 1) a shop you've recorded before in Remark, looked for only where shop names are printed (the top lines
+  //    and the detected shop name), and only for Remarks long enough to be a real name
+  const top = cleanOcr(text).split(/\n/).map(l => l.trim()).filter(Boolean).slice(0, 8).join(' ') + ' ' + (p.shop || '');
+  const topFlat = shopKey(top), topWords = ' ' + top.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ';
   const rem = index().rem;
-  const hit = Object.keys(rem).filter(k => k.length>=2 && flat.includes(k)).sort((a,b)=>b.length-a.length)[0];
+  const fits = k => /\p{Script=Han}/u.test(k) ? (k.replace(/[^\p{Script=Han}]/gu,'').length >= 2 && topFlat.includes(k))
+                                              : (k.length >= 4 && topWords.replace(/ /g,' ').includes(' ' + k + ' ') || (k.length >= 6 && topFlat.includes(k)));
+  const hit = Object.keys(rem).filter(fits).sort((a,b)=>b.length-a.length)[0];
   if(hit){ const [d,t,s] = best(rem[hit].combos).split('|'); return {desc:d, type:t, sub:s, remark:rem[hit].r} }
   const has = t => types.includes(t);
   // 2) supermarkets
   if(/parknshop|百佳|wellcome|惠康|aeon|永旺|759|759阿信屋|market\s*place|超市|supermarket|coles|woolworths|aldi/i.test(text) && has('Family'))
     return {desc:'Supermarket', type:'Family', sub:'Food - HK'};
   // 3) restaurants — name the meal by the time on the receipt
-  if(/restaurant|cafe|café|coffee|kitchen|bistro|餐廳|餐厅|茶餐廳|冰室|飯店|酒家|酒樓|咖啡|美食|麵|面家|粥|大快活|大家樂|美心|mcdonald|麥當勞|starbucks|星巴克|service\s*charge|加一/i.test(text) && has('Meal')){
+  if(/restaurant|cafe|café|coffee|kitchen|bistro|餐廳|餐厅|茶餐廳|冰室|飯店|酒家|酒樓|咖啡|美食|麵|面家|粥|大快活|大家樂|美心|mcdonald|麥當勞|starbucks|星巴克|service\s*charge|加一|yum\s*cha|dim\s*s[iu]m|飲茶|饮茶|茶位|點心|点心|\btable\s*:?\s*\d|枱號|檯號|台号/i.test(text) && has('Meal')){
     const h = p.hour ?? (new Date().getHours());
     const desc = h<10.5 ? 'Breakfast' : h<14.5 ? 'Lunch' : h<17.5 ? 'Afternoon tea' : h<22 ? 'Dinner' : 'Supper';
     return {desc, type:'Meal', sub:'Meal Outside - HK'};
@@ -665,6 +734,87 @@ async function readReceipt(w, prepped){
     }
   }
   return {d, canvas: used, turned};
+}
+
+// no date found: read just the top part of the receipt again, line by line (dates and times are printed near the top)
+async function readTopDate(w, canvas, currs){
+  const t = document.createElement('canvas'); t.width = canvas.width; t.height = Math.round(canvas.height*0.45);
+  t.getContext('2d').drawImage(canvas, 0, 0);
+  await w.setParameters({tessedit_pageseg_mode: '4'});
+  try{ return parseReceipt((await w.recognize(t)).data.text, currs, todayISO()) }
+  finally{ await w.setParameters({tessedit_pageseg_mode: '6'}) }
+}
+
+// ---------- Microsoft receipt reader (Azure AI Document Intelligence, free F0 tier) ----------
+// Receipt model first (returns total, date and merchant directly; strongest on English receipts). If it isn't sure
+// of the total (for example on Chinese receipts, which its field extraction doesn't cover), Microsoft's general
+// reader (which reads Traditional and Simplified Chinese) reads the text and the app's own logic finds the total.
+const DI_API = '2024-11-30', FREE_PAGES = 500, PAGE_STOP = 490;
+const diCfg = () => store.get('diCfg', null);
+const pagesUsed = () => (store.get('diUsage', {})[todayISO().slice(0,7)] || 0);
+function addPage(){ const u = store.get('diUsage', {}), m = todayISO().slice(0,7); u[m] = (u[m] || 0) + 1; store.set('diUsage', u) }
+const cloudOn = () => { const c = diCfg(); return !!(c && c.endpoint && c.key) };
+const cloudReady = () => cloudOn() && navigator.onLine && pagesUsed() < PAGE_STOP;
+function showReaderStatus(){
+  if(!$('readerStatus')) return;
+  $('readerStatus').textContent = cloudOn() ? `Reader: Microsoft (${pagesUsed()} of ${FREE_PAGES} free pages used this month${pagesUsed() >= PAGE_STOP ? ', using the phone for the rest of the month' : ''})` : 'Reader: on this phone';
+  $('readerBtn').textContent = cloudOn() ? 'Change' : 'Set up Microsoft reader';
+}
+async function diAnalyze(model, blob){
+  const {endpoint, key} = diCfg(), base = endpoint.trim().replace(/\/+$/, '');
+  const r = await fetch(`${base}/documentintelligence/documentModels/${model}:analyze?api-version=${DI_API}`,
+    {method:'POST', headers:{'Ocp-Apim-Subscription-Key': key.trim(), 'Content-Type': blob.type || 'image/jpeg'}, body: blob});
+  if(r.status !== 202){
+    let m = 'Microsoft reader: error ' + r.status; try{ const j = await r.json(); m = 'Microsoft reader: ' + (j.error?.message || j.error?.code || r.status) }catch{}
+    const e = new Error(m); e.status = r.status; throw e;
+  }
+  addPage();
+  let op = r.headers.get('operation-location');
+  const rid = r.headers.get('apim-request-id');
+  if(!op && rid) op = `${base}/documentintelligence/documentModels/${model}/analyzeResults/${rid}?api-version=${DI_API}`;
+  if(!op) throw new Error("Microsoft reader: the browser couldn't read the reply");
+  for(let i=0; i<45; i++){
+    await new Promise(ok => setTimeout(ok, i < 4 ? 700 : 1200));
+    const g = await fetch(op, {headers:{'Ocp-Apim-Subscription-Key': key.trim()}});
+    if(g.status === 429) continue;
+    const j = await g.json();
+    if(j.status === 'succeeded') return j.analyzeResult;
+    if(j.status === 'failed') throw new Error('Microsoft reader: ' + (j.error?.message || 'could not read it'));
+  }
+  throw new Error('Microsoft reader took too long');
+}
+// photo -> JPEG of at most 2400 px (keeps it under the free tier's 4 MB limit), upright as the phone shows it
+function photoBlob(src){
+  return new Promise((ok, no) => {
+    const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, k = Math.min(1, 2400/Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w*k); c.height = Math.round(h*k);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    c.toBlob(b => b ? ok(b) : no(new Error('Could not prepare the photo')), 'image/jpeg', 0.85);
+  });
+}
+const CUR_MAP = {HKD:'HKD', AUD:'AUD', CNY:'RMB', RMB:'RMB', USD:'USD', SGD:'SGP', JPY:'JPN'};
+async function cloudRead(blob, currs){
+  const res = await diAnalyze('prebuilt-receipt', blob);
+  const f = res.documents?.[0]?.fields || {}, out = {text: res.content || '', fields: {}, how: 'Microsoft receipt reader'};
+  const tv = f.Total?.valueCurrency, total = tv?.amount ?? f.Total?.valueNumber, conf = f.Total?.confidence ?? 0;
+  if(total > 0 && conf >= 0.6){
+    out.fields.amount = Math.round(total * 100) / 100;
+    const cc = CUR_MAP[(tv?.currencyCode || '').toUpperCase()]; if(cc && currs.includes(cc)) out.fields.cur = cc;
+  }
+  const dt = f.TransactionDate?.valueDate; if(dt && /^\d{4}-\d{2}-\d{2}/.test(dt)) out.fields.date = dt.slice(0,10);
+  const tm = f.TransactionTime?.valueTime; if(tm && /^\d{1,2}:\d{2}/.test(tm)) out.fields.hour = +tm.slice(0,2) + (+tm.slice(3,5))/60;
+  const shop = (f.MerchantName?.valueString || f.MerchantName?.content || '').replace(/\s+/g,' ').trim(); if(shop) out.fields.shop = shop.slice(0, 40);
+  if(out.fields.amount == null){                               // not sure of the total: read the text with the general reader
+    const rd = await diAnalyze('prebuilt-read', blob);
+    if(rd.content) out.text = rd.content;
+    out.how = 'Microsoft reader';
+  }
+  return out;
+}
+// is a date sensible for a receipt (not more than a day ahead, not older than 120 days)?
+function plausibleDate(iso){
+  const d = new Date(iso + 'T00:00'), t = new Date(todayISO() + 'T00:00'), diff = (t - d) / 864e5;
+  return diff >= -1 && diff <= 120;
 }
 
 // ---------- PDF receipts ----------
@@ -706,28 +856,51 @@ async function scan(file){
   const lbl = $('scanLabel'), row = lbl.closest('.scanRow');
   row.classList.add('busy'); $('scanBar').classList.remove('hidden'); $('scanProg').style.width='2%';
   lbl.textContent = 'Reading…';
+  let cloudNote = '';
   try{
     const isPdf = file.type==='application/pdf' || /\.pdf$/i.test(file.name||'');
-    let text = '', bigAmts = [], turnedBy = 0;
+    let text = '', bigAmts = [], turnedBy = 0, readCanvas = null, cloud = null;
+    const lists0 = store.get('lists', {types:[], curr:[]});
     if(isPdf){
       const doc = await openPdf(file);
       const c = await pdfCanvas(doc); $('scanImg').src = c.toDataURL('image/jpeg', .8);
       text = await pdfText(doc);
       $('scanProg').style.width='60%';
-      if(text.replace(/\s/g,'').length < 15){            // scanned PDF: no text inside, so OCR the page
-        $('scanNote').textContent = 'This PDF is a scan — reading it with OCR…';
-        const d = (await (await getWorker()).recognize(c, {}, {text:true, blocks:true})).data; text = d.text; bigAmts = bigAmounts(d);
+      if(text.replace(/\s/g,'').length < 15){            // scanned PDF: no text inside, so read the page image
+        $('scanNote').textContent = 'This PDF is a scan — reading it…';
+        if(cloudReady()){ try{ cloud = await cloudRead(await photoBlob(c), lists0.curr); text = cloud.text }catch(e){ cloudNote = e.message } }
+        if(!cloud){ const d = (await (await getWorker()).recognize(c, {}, {text:true, blocks:true})).data; text = d.text; bigAmts = bigAmounts(d) }
       }
-    } else {
-      $('scanNote').textContent = 'The first scan downloads the reader (about 8 MB, English and Chinese). After that it is quick.';
+    } else if(cloudReady()){
+      lbl.textContent = 'Reading with Microsoft…'; $('scanNote').textContent = 'Sending the photo to your Microsoft receipt reader…';
+      try{
+        const {img, url} = await loadImg(file);
+        $('scanImg').src = url; $('scanProg').style.width = '30%';
+        cloud = await cloudRead(await photoBlob(img), lists0.curr);
+        text = cloud.text;
+      }catch(e){ cloudNote = e.message }
+    }
+    if(!isPdf && !cloud){
+      $('scanNote').textContent = (cloudNote ? cloudNote + ' Using the phone\u2019s reader instead. ' : '') + 'The first scan on this phone downloads its reader (about 8 MB). After that it is quick.';
       const prepped = await prep(file);
       const r = await readReceipt(await getWorker(), prepped);
       $('scanImg').src = r.canvas.toDataURL('image/jpeg', 0.7);      // the cleaned-up, upright image that was actually read
-      text = r.d.text; bigAmts = bigAmounts(r.d); turnedBy = r.turned;
+      text = r.d.text; bigAmts = bigAmounts(r.d); turnedBy = r.turned; readCanvas = r.canvas;
     }
+    showReaderStatus();
     $('scanText').textContent = text; $('scanTextBox').classList.remove('hidden');
     const lists = store.get('lists', {types:[], curr:[]});
-    const p = parseReceipt(text, lists.curr, todayISO(), {big: bigAmts}), k = guessKind(text, p, lists.types);
+    const p = parseReceipt(text, lists.curr, todayISO(), {big: bigAmts});
+    if(cloud){                                                   // Microsoft's own answers win where it gave them
+      const f = cloud.fields;
+      if(f.amount != null) p.amount = f.amount;
+      if(f.cur) p.cur = f.cur;
+      if(f.date && plausibleDate(f.date)) p.date = f.date;
+      if(f.hour != null) p.hour = f.hour;
+      if(f.shop) p.shop = f.shop;
+    }
+    if(!p.date && readCanvas){ try{ const t = await readTopDate(await getWorker(), readCanvas, lists.curr); if(t.date) p.date = t.date; if(p.hour == null && t.hour != null) p.hour = t.hour }catch{} }
+    const k = guessKind(text, p, lists.types);
     document.querySelectorAll('.auto').forEach(e => e.classList.remove('auto'));
     const set = (id, v) => { if(v==null || v==='') return; $(id).value = v; $(id).classList.add('auto') };
     set('amount', p.amount?.toFixed(2)); set('currency', p.cur); set('date', p.date);
@@ -736,11 +909,51 @@ async function scan(file){
     if(k.remark || p.shop) $('remark').closest('details').open = true;
     if(p.date) refresh().catch(()=>{});
     const got = [p.amount!=null&&'amount', p.date&&'date', (k.remark||p.shop)&&'shop', k.type&&'type'].filter(Boolean);
-    $('scanNote').textContent = got.length ? `${turnedBy ? 'The photo was turned, so the app straightened it. ' : ''}Filled ${got.join(', ')} — check the orange fields, then tap Add expense.` : 'Couldn\'t read much from that photo. Try again closer, flat and in good light.';
+    $('scanNote').textContent = got.length ? `${cloud ? 'Read by your ' + cloud.how + '. ' : cloudNote ? cloudNote + ' Used the phone\u2019s reader instead. ' : ''}${turnedBy ? 'The photo was turned, so the app straightened it. ' : ''}Filled ${got.join(', ')} — check the orange fields, then tap Add expense.` : 'Couldn\'t read much from that photo. Try again closer, flat and in good light.';
     if(p.amount==null && got.length){ $('scanNote').textContent += ' The total wasn\u2019t clear, so Paid amount is left for you to type.'; $('amount').focus() }
     else if(p.amount==null) $('amount').focus();
-  }catch(e){ $('scanNote').textContent = e.message; toast(e.message, 5000) }
+  }catch(e){ const m = (cloudNote ? cloudNote + ' ' : '') + e.message; $('scanNote').textContent = m; toast(m, 6000) }
   finally{ row.classList.remove('busy'); $('scanBar').classList.add('hidden'); lbl.textContent='📎 Attach receipt'; $('photo').value=''; $('file').value='' }
+}
+
+// ---------- Microsoft reader set-up dialog ----------
+function bindCloud(){
+  const open = () => {
+    const c = diCfg() || {};
+    $('diEndpoint').value = c.endpoint || ''; $('diKey').value = c.key || '';
+    $('cloudMsg').textContent = '';
+    $('cloudUsage').textContent = `This month: ${pagesUsed()} of ${FREE_PAGES} free pages used. Each receipt uses 1 page, or 2 when the general reader is also needed. At ${PAGE_STOP} the app switches to the phone's reader until next month, so the free tier is never exceeded.`;
+    $('cloudOff').classList.toggle('hidden', !cloudOn());
+    $('cloud').classList.remove('hidden'); $('diEndpoint').focus();
+  };
+  const close = () => $('cloud').classList.add('hidden');
+  const read = () => ({endpoint: $('diEndpoint').value.trim(), key: $('diKey').value.trim()});
+  const valid = c => /^https:\/\/[^\s/]+\.(cognitiveservices\.azure\.com|api\.cognitive\.microsoft\.com)\/?$/i.test(c.endpoint) && /^[0-9a-zA-Z]{20,}$/.test(c.key);
+  $('readerBtn').addEventListener('click', open);
+  $('cloudClose').addEventListener('click', close);
+  $('cloud').addEventListener('click', ev => { if(ev.target.id === 'cloud') close() });
+  $('cloudForm').addEventListener('submit', ev => {
+    ev.preventDefault(); const c = read();
+    if(!valid(c)) return $('cloudMsg').textContent = 'Check the endpoint (https://…cognitiveservices.azure.com/) and the key.';
+    store.set('diCfg', c); showReaderStatus(); close(); toast('Microsoft reader saved');
+  });
+  $('cloudOff').addEventListener('click', () => { store.set('diCfg', null); showReaderStatus(); close(); toast('Using the phone\u2019s reader') });
+  $('cloudTest').addEventListener('click', async () => {
+    const c = read();
+    if(!valid(c)) return $('cloudMsg').textContent = 'Check the endpoint (https://…cognitiveservices.azure.com/) and the key.';
+    const before = diCfg(); store.set('diCfg', c);
+    $('cloudMsg').textContent = 'Testing… (uses 1 free page)';
+    try{
+      // a tiny made-up receipt
+      const k = document.createElement('canvas'); k.width = 700; k.height = 360; const x = k.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0,0,700,360); x.fillStyle = '#000'; x.font = 'bold 40px monospace';
+      x.fillText('TEST SHOP', 40, 80); x.fillText('24/12/2026', 40, 150); x.fillText('TOTAL     12.34', 40, 230); x.fillText('多謝 谢谢', 40, 310);
+      const r = await diAnalyze('prebuilt-read', await photoBlob(k));
+      $('cloudMsg').textContent = /12[.,]34/.test(r.content || '') ? 'It works. Microsoft read the test receipt correctly. Tap Save.' : 'Connected, but the test text came back unexpected: ' + (r.content || '(nothing)').slice(0, 80);
+    }catch(e){
+      $('cloudMsg').textContent = e.status === 401 ? 'Microsoft says the key or endpoint is wrong. Copy KEY 1 and the Endpoint again from Keys and Endpoint.' : e.message + (e instanceof TypeError ? ' (check the endpoint address and your connection)' : '');
+    }finally{ store.set('diCfg', before); showReaderStatus(); $('cloudUsage').textContent = `This month: ${pagesUsed()} of ${FREE_PAGES} free pages used.` }
+  });
 }
 
 // ---------- form ----------
@@ -761,6 +974,7 @@ function bind(){
   $('currency').addEventListener('change', () => store.set('lastCur', $('currency').value));
   $('form').addEventListener('submit', save);
   $('btnClear').addEventListener('click', clearAll);
+  bindCloud(); showReaderStatus();
   $('doneOk').addEventListener('click', hideDone);
   $('done').addEventListener('click', ev => { if(ev.target.id==='done') hideDone() });
   addEventListener('keydown', ev => { if(ev.key==='Escape' && !$('done').classList.contains('hidden')) hideDone() });
